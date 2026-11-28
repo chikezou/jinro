@@ -124,22 +124,28 @@ export class AI {
     if (ep.url.includes('openrouter.ai') && fb.length) body.models = [ep.model, ...fb].slice(0, 3); // 混雑時に自動で切り替え
     let r = await this.post(ep, body);
     if (r.status === 400) { delete body.response_format; r = await this.post(ep, body); } // JSON モード非対応のモデル
-    // 混雑（429）や一時的な障害は、間を空けて何度か待つ
+    // 混雑（429）や一時的な障害は、間を空けて何度か待つ。ただし1日の上限なら待っても無駄なのですぐ止める
     const waits = [5, 12, 25, 45];
+    let err = r.ok ? null : await readError(r);
     for (let i = 0; i < waits.length && [429, 502, 503, 504].includes(r.status); i++) {
+      if (err.kind === 'per_day') break;
       const ra = +r.headers.get('retry-after');
-      const sec = ra > 0 && ra <= 90 ? ra : waits[i];
+      const sec = err.kind === 'per_min' ? 60 : ra > 0 && ra <= 90 ? ra : waits[i];
       this.waits = (this.waits || 0) + 1;
-      this.onWait && this.onWait(sec, i + 1, waits.length);
+      this.onWait && this.onWait(sec, i + 1, waits.length, err.provider);
       await sleep(sec * 1000);
       this.onWait && this.onWait(0);
       r = await this.post(ep, body);
+      err = r.ok ? null : await readError(r);
     }
     if (!r.ok) {
-      let msg = '';
-      try { msg = (await r.json()).error?.message || ''; } catch { /* */ }
-      const hint = r.status === 429 ? '。無料モデルが混んでいます。少し待つか、設定で別のモデルや予備のモデルを選んでください' : r.status === 401 ? '。もう一度ログインしてください' : r.status === 402 ? '。残高が足りません。無料モデル（:free）を選んでください' : '';
-      throw new Error(`AIの呼び出しに失敗しました（${r.status}）${msg ? '：' + msg : ''}${hint}`);
+      const hint = err.kind === 'per_day'
+        ? '。今日の無料モデルの上限（50回）に達しました。日本時間の朝9時にリセットされます。続けるには有料モデルを選ぶか、OpenRouter で10ドル以上購入してください（上限が1日1000回になります）'
+        : err.kind === 'per_min' ? '。1分あたりの上限（20回）に達しました。1分ほど待ってから押してください'
+        : r.status === 429 ? `。${err.provider ? err.provider + ' が' : '提供元が'}混んでいます。少し待つか、設定で別のモデルを選んでください${body.models ? '（予備のモデルも混んでいました）' : ''}`
+        : r.status === 401 ? '。もう一度ログインしてください'
+        : r.status === 402 ? '。残高が足りません。無料モデル（:free）を選ぶか、クレジットを追加してください' : '';
+      throw new Error(`AIの呼び出しに失敗しました（${r.status}）${err.message ? '：' + err.message : ''}${hint}`);
     }
     const j = await r.json();
     const text = j.choices?.[0]?.message?.content || '';
@@ -153,6 +159,38 @@ export class AI {
     if (ep.url.includes('openrouter.ai')) { h['HTTP-Referer'] = location.origin + location.pathname; h['X-Title'] = 'Yokan Jinro Jiken'; }
     return fetch(ep.url, { method: 'POST', headers: h, body: JSON.stringify(body) });
   }
+}
+
+// エラー応答を読み、種類を見分ける
+export async function readError(r) {
+  let j = null;
+  try { j = await r.json(); } catch { /* */ }
+  const e = (j && j.error) || {};
+  const md = e.metadata || {};
+  const raw = typeof md.raw === 'string' ? md.raw : md.raw ? JSON.stringify(md.raw) : '';
+  const message = String(e.message || '').slice(0, 200);
+  const all = message + ' ' + raw;
+  const kind = /per-day|per_day|free-models-per-day/i.test(all) ? 'per_day' : /per-min|per_min|free-models-per-min/i.test(all) ? 'per_min' : 'other';
+  return { message: message + (md.provider_name ? `［${md.provider_name}］` : ''), provider: md.provider_name || '', kind };
+}
+
+// 今日の無料枠の残り（取れなければ null）
+export async function freeQuota() {
+  const key = loadKey();
+  if (!key) return null;
+  try {
+    const r = await fetch(OR_BASE + '/key', { headers: { Authorization: 'Bearer ' + key } });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const find = o => {
+      if (!o || typeof o !== 'object') return null;
+      if ('limit' in o && 'remaining' in o && 'used' in o && typeof o.remaining === 'number') return o;
+      for (const v of Object.values(o)) { const f = find(v); if (f) return f; }
+      return null;
+    };
+    const q = find(j.data || j);
+    return { ...(q || {}), freeTier: j.data && j.data.is_free_tier };
+  } catch { return null; }
 }
 
 export function parseJSON(text) {

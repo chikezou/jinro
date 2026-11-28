@@ -1,4 +1,4 @@
-import { AI, DEFAULT_SETTINGS, loadKey, saveKey, startLogin, finishLogin, listModels } from './ai.js';
+import { AI, DEFAULT_SETTINGS, loadKey, saveKey, startLogin, finishLogin, listModels, freeQuota } from './ai.js';
 import { Game } from './game.js';
 import { makeDummy } from './dummy.js';
 import { NAME, ROLES, PLAYERS, pointsFor } from './data.js';
@@ -15,7 +15,7 @@ game.load();
 
 let models = [];
 let waitInfo = null;
-ai.onWait = (sec, n, max) => { waitInfo = sec ? { sec, n, max, until: Date.now() + sec * 1000 } : null; render(); };
+ai.onWait = (sec, n, max, who) => { waitInfo = sec ? { sec, n, max, who, until: Date.now() + sec * 1000 } : null; render(); };
 setInterval(() => { if (waitInfo) renderStory(); }, 1000);
 let lastLogLen = -1;
 
@@ -62,7 +62,7 @@ function renderStory() {
     } else if (e.type === 'detective') frag.appendChild(el('p', 'det', e.text));
   });
   if (game.busy) {
-    const w = waitInfo ? `AIが混んでいるので待っています…あと${Math.max(0, Math.ceil((waitInfo.until - Date.now()) / 1000))}秒（${waitInfo.n}/${waitInfo.max}回目）` : busyText();
+    const w = waitInfo ? `AI${waitInfo.who ? '（' + waitInfo.who + '）' : ''}が混んでいるので待っています…あと${Math.max(0, Math.ceil((waitInfo.until - Date.now()) / 1000))}秒（${waitInfo.n}/${waitInfo.max}回目）` : busyText();
     frag.appendChild(el('p', 'thinking', w));
   }
   st.replaceChildren(frag);
@@ -279,6 +279,9 @@ function syncSettingsUI() {
   form.querySelectorAll('fieldset[data-for]').forEach(fs => { fs.hidden = !fs.dataset.for.split(' ').includes(p); });
   const k = loadKey();
   $('or-status').textContent = k ? `ログイン済み（キー末尾 …${k.slice(-4)}）` : 'まだログインしていません';
+  if (k) freeQuota().then(q => {
+    if (q && typeof q.remaining === 'number') $('or-status').textContent += `　今日の無料モデルの残り：${q.remaining}／${q.limit}回（日本時間9時にリセット）`;
+  });
   $('or-logout').hidden = !k;
 }
 form.addEventListener('change', () => {

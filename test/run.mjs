@@ -221,3 +221,13 @@ await test('通信：ヘッダーに日本語などの非ASCII文字を入れな
   const m = src.match(/h\['[^']+'\] = '[^']*'/g) || [];
   m.forEach(x => assert.ok(/^[\x20-\x7e]*$/.test(x), `非ASCIIのヘッダー: ${x}`));
 });
+
+await test('通信：エラーの種類を見分ける（1日の上限はやり直さない）', async () => {
+  const { readError } = await import('../js/ai.js');
+  const mk = o => new Response(JSON.stringify(o), { status: 429 });
+  assert.equal((await readError(mk({ error: { message: 'Rate limit exceeded: free-models-per-day. Add 10 credits', code: 429 } }))).kind, 'per_day');
+  assert.equal((await readError(mk({ error: { message: 'Rate limit exceeded: free-models-per-min.' } }))).kind, 'per_min');
+  const p = await readError(mk({ error: { message: 'Provider returned error', metadata: { raw: 'google/gemma is temporarily rate-limited upstream', provider_name: 'Google AI Studio' } } }));
+  assert.equal(p.kind, 'other'); assert.equal(p.provider, 'Google AI Studio');
+  assert.equal((await readError(new Response('not json', { status: 503 }))).kind, 'other');
+});
