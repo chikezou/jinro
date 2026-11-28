@@ -486,7 +486,11 @@ export class Game {
         this.push([{ type: 'detective', text: q }], '感想戦');
         const o = await this.ai.json('aftertalk', P.aftertalkMessages(s, q, hist), { kind: 'aftertalk', q, state: s });
         const lines = (o && Array.isArray(o.lines) ? o.lines : []).filter(l => l && l.text).slice(0, 5)
-          .map(l => (l.who === 'gm' ? { type: 'gm', text: l.text } : { type: 'speech', who: NAME[l.who] ? l.who : 'gm', text: l.text }));
+          .map(l => {
+            const who = resolveSpeaker(l.who || l.name || l.speaker, s);
+            const text = String(l.text).replace(/^[^「」]{1,8}「/, '').replace(/」$/, '');
+            return who === 'gm' ? { type: 'gm', text } : { type: 'speech', who, text };
+          });
         this.push(lines.length ? lines : [{ type: 'gm', text: '……少々、言葉に詰まってしまいましたな。もう一度お尋ねいただけますか。' }], '感想戦');
       } else {
         this.push([{ type: 'detective', text: q }], 'GMへの質問');
@@ -511,6 +515,17 @@ export class Game {
       unreported: this.unreported(id), candidates: opt.candidates, roles: s.roles,
     };
   }
+}
+
+// 感想戦などで AI が返した話し手を id にする（id・日本語名・「〇〇さん」のどれでも）
+export function resolveSpeaker(v, s) {
+  const k = String(v || '').trim().replace(/(さん|様|君|くん|ちゃん)$/, '');
+  if (!k) return 'gm';
+  const lower = k.toLowerCase();
+  if (lower === 'gm' || k === 'ＧＭ') return 'gm';
+  const cast = [...(s && s.ids ? s.ids : []), ...PLAYERS.map(p => p.id), s && s.leaver, 'hayakawa'].filter(x => x && x !== HUMAN);
+  const hit = cast.find(id => id === lower || NAME[id] === k);
+  return hit || 'gm';
 }
 
 function normRole(r) {

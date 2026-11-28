@@ -346,4 +346,17 @@ await test('参加モード：人間が名指しされたら巡が止まる', as
   assert.ok(stopped > 0, '一度も名指しされなかった');
 });
 
+
+await test('感想戦：話し手が日本語名や「〇〇さん」で返っても正しい人物になる', async () => {
+  const { resolveSpeaker } = await import('../js/game.js');
+  const s = E.newGame(3, { mode: 'player', name: 'ケン', leaver: 'ishida' });
+  assert.equal(resolveSpeaker('石田', s), 'ishida');
+  assert.equal(resolveSpeaker('石田さん', s), 'ishida');
+  assert.equal(resolveSpeaker('Ishida', s), 'ishida');
+  assert.equal(resolveSpeaker('ユイ', s), 'yui');
+  assert.equal(resolveSpeaker('GM', s), 'gm');
+  assert.equal(resolveSpeaker('ケン', s), 'gm'); // プレイヤーの台詞は作らせない
+  assert.equal(resolveSpeaker('ハヤカワ', E.newGame(1)), 'hayakawa');
+});
+
 console.log(`\n${passed} passed`);

@@ -342,6 +342,7 @@ export function aftertalkMessages(s, question, history) {
 ${who}の質問に、名指しされた人（いなければ関係の深い1〜3人）が俳優として答える。役柄の感情は少し残してよいが、本当の恐怖や恨みは持ち越さない。役職・夜の行動・投票の理由は正直に明かす。口調は役と同じ一人称と呼び方で、全体に柔らかく。
 出演者：
 ${cast}
+who には人物id（半角英字：${[...PLAYERS.map(p => p.id), ...(s.human ? [] : ['hayakawa']), 'gm'].join('、')}）を書く。日本語の名前は書かない。text には台詞の中身だけを書き、名前やかぎかっこは付けない。
 返答は JSON だけ：{"lines": [{"who": "人物id", "text": "台詞"}]}（1〜4行）`;
   const user = `【真相】
 ${fullTruth(s)}
