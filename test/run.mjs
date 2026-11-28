@@ -446,4 +446,17 @@ await test('人狼・狂人の騙り：記録され、本物が対抗し、偽�
   assert.equal(st.realCounteredSeer, st.realAliveWhenFakeSeer, '偽の占い師に本物が対抗しなかった試合がある');
 });
 
+
+await test('名乗り出の整理：1人だけか、複数が名乗っているかが公開情報に出る', async () => {
+  const P = await import('../js/prompts.js');
+  const s = E.newGame(4);
+  s.day = 1;
+  E.recordClaim(s, 'kuroda', { role: 'seer', results: [] });
+  assert.ok(P.publicFacts(s).includes('占い師を名乗っているのは黒田だけ'));
+  E.recordClaim(s, 'ren', { role: 'seer', results: [] });
+  assert.ok(P.publicFacts(s).includes('占い師を名乗ったのは黒田とレンの2人'));
+  const m = P.speechMessages(s, 'aya', { topic: 'x' })[0].content;
+  assert.ok(m.includes('名乗り出の受け止め方'));
+});
+
 console.log(`\n${passed} passed`);
