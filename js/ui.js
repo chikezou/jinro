@@ -292,7 +292,7 @@ function renderControls() {
     if (a === 'talk' && s && s.talks) label += `（${s.talks}巡目まで済み）`;
     button(label, () => act(a), a === 'vote' ? '' : 'ghost');
   });
-  if (s && s.phase === 'day' && s.talks >= 3) kids.push(el('span', 'note', 'GMが投票を促しています'));
+  if (s && s.phase === 'day' && game.shouldNudge()) kids.push(el('span', 'note', 'GMが投票を促しています'));
   if (s && s.named && game.canSpeak()) kids.push(el('span', 'warn', 'あなたが名指しされました。入力欄から答えられます。'));
   c.replaceChildren(...kids);
 
@@ -456,7 +456,7 @@ const form = $('settings-form');
 function openSettings() {
   const f = form.elements;
   form.querySelectorAll('input[name=provider]').forEach(r => { r.checked = r.value === settings.provider; });
-  ['model', 'fallbackModels', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'speakersPerRound', 'director', 'firstTime'].forEach(k => { if (f[k]) f[k].value = settings[k] ?? ''; });
+  ['model', 'fallbackModels', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'speakersPerRound', 'director', 'firstTime', 'nudgeAfter'].forEach(k => { if (f[k]) f[k].value = settings[k] ?? DEFAULT_SETTINGS[k] ?? ''; });
   f.showSecrets.checked = !!settings.showSecrets;
   syncSettingsUI();
   $('settings').showModal();
@@ -474,7 +474,7 @@ function syncSettingsUI() {
 form.addEventListener('change', () => {
   const f = form.elements;
   settings.provider = form.querySelector('input[name=provider]:checked')?.value || settings.provider;
-  ['model', 'fallbackModels', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'director', 'firstTime'].forEach(k => { if (f[k]) settings[k] = f[k].value; });
+  ['model', 'fallbackModels', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'director', 'firstTime', 'nudgeAfter'].forEach(k => { if (f[k]) settings[k] = f[k].value; });
   settings.speakersPerRound = Math.max(2, Math.min(6, +f.speakersPerRound.value || 4));
   settings.showSecrets = f.showSecrets.checked;
   saveSettings();

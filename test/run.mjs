@@ -570,4 +570,21 @@ await test('表情：発言には必ず7種類のどれかが付き、仕草か�
   }));
 });
 
+
+await test('GMの投票の促し：生きている人数×1人あたりの回数に達してから', async () => {
+  for (const [per, minSpeeches] of [['2', 18], ['3', 27]]) {
+    const ai = new AI({ provider: 'dummy', nudgeAfter: per, speakersPerRound: 4 }, { dummy: makeDummy(3) });
+    const g = new Game(ai, { storage: null, rng: E.makeRng(3) });
+    g.start(3); await g.night0(); await g.morning();
+    let firstNudgeAt = null;
+    for (let i = 0; i < 12 && firstNudgeAt == null; i++) {
+      await g.talk();
+      const today = g.s.log.filter(e => e.day === 1);
+      const idx = today.findIndex(e => e.type === 'gm' && /投票に移られて|投票のお時間|紙とペン|投票へ進まれて/.test(e.text));
+      if (idx >= 0) firstNudgeAt = today.slice(0, idx).filter(e => e.type === 'speech').length;
+    }
+    assert.ok(firstNudgeAt >= minSpeeches, `nudgeAfter=${per}: ${firstNudgeAt}発言で促した`);
+  }
+});
+
 console.log(`\n${passed} passed`);

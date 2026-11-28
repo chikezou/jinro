@@ -128,9 +128,19 @@ export class Game {
         const last = s.log[s.log.length - 1];
         if (this.humanAlive() && last && last.type === 'speech' && last.who !== HUMAN && last.text.includes(NAME[HUMAN])) { s.named = true; break; }
       }
-      if (s.talks >= 3) this.push([S.voteNudge(s.talks + s.day)], tag);
+      if (this.shouldNudge()) this.push([S.voteNudge(s.talks + s.day)], tag);
     });
   }
+
+  // 今日の議論がどこまで進んだか（1 で GM が投票を促す）。生きている人数 × 1人あたりの回数が目安
+  talkProgress() {
+    const s = this.s;
+    if (!s || s.phase !== 'day') return 0;
+    const per = Math.max(1, Math.min(4, parseFloat(this.ai.settings.nudgeAfter) || 2));
+    const n = s.log.filter(e => e.day === s.day && e.type === 'speech' && e.tag !== 'プロローグ').length;
+    return n / Math.max(1, E.alive(s).length * per);
+  }
+  shouldNudge() { return this.talkProgress() >= 1; }
 
   // 次の発言者と論点
   async plan() {
@@ -188,7 +198,7 @@ export class Game {
     if (s.talks === 1 && s.day === 1) topics.push('最初の一言。気になった人の具体的な言動を一つ挙げ、どう進めたいか提案する');
     if (s.talks === 1 && killed) topics.push(`${NAME[killed]}が襲われたことについて、なぜ狙われたと思うかを話す`);
     if (s.talks === 1 && exiledY) topics.push(`昨日${NAME[exiledY]}を追放した判断を振り返る`);
-    const narrowing = s.talks >= 3 ? '今日の投票先の候補を絞る。自分が今日投票したい人を一人はっきり挙げ、理由を言う' : '';
+    const narrowing = this.talkProgress() >= 0.75 ? '今日の投票先の候補を絞る。自分が今日投票したい人を一人はっきり挙げ、理由を言う' : '';
     return order.slice(0, n).map((id, i) => ({
       id,
       topic: (lastH && lastH.text.includes(NAME[id]) && i === 0) ? `${NAME[HUMAN]}さんに名指しされたことに答える` : topics[i] || narrowing || (named.has(id) ? '名指しされたことに答える。同じ指摘の繰り返しは避け、話を前に進める' : '直前までの発言に応じ、誰か一人への疑いか信頼を、具体的な根拠つきで述べる'),

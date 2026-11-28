@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja" data-version="69ca019">
+<html lang="ja" data-version="4d39d69">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -8,15 +8,15 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/ai.js": "./js/ai.js?v=d45acf0c",
+    "./js/ai.js": "./js/ai.js?v=012fc292",
     "./js/data.js": "./js/data.js?v=fccc54e5",
     "./js/dummy.js": "./js/dummy.js?v=4d1c5b79",
     "./js/engine.js": "./js/engine.js?v=8de0df34",
-    "./js/game.js": "./js/game.js?v=d93d21a9",
+    "./js/game.js": "./js/game.js?v=60be0a42",
     "./js/portraits.js": "./js/portraits.js?v=2f79e9fe",
     "./js/prompts.js": "./js/prompts.js?v=136b8357",
     "./js/script.js": "./js/script.js?v=ec530c4f",
-    "./js/ui.js": "./js/ui.js?v=f6113371"
+    "./js/ui.js": "./js/ui.js?v=15df0727"
   }
 }
 </script>
@@ -124,6 +124,13 @@
     <fieldset>
       <legend>進行</legend>
       <label>1巡で話す人数 <input name="speakersPerRound" type="number" min="2" max="6"></label>
+      <label>GMが投票を促すまで
+        <select name="nudgeAfter">
+          <option value="1.5">短め（1人あたり平均1.5回話したら）</option>
+          <option value="2">ふつう（1人あたり平均2回）</option>
+          <option value="3">長め（1人あたり平均3回）</option>
+        </select>
+      </label>
       <label>話す順番と論点を決める
         <select name="director">
           <option value="code">コードが決める（呼び出しを節約）</option>
@@ -163,6 +170,6 @@
   </form>
 </dialog>
 
-<script type="module" src="./js/ui.js?v=f6113371"></script>
+<script type="module" src="./js/ui.js?v=15df0727"></script>
 </body>
 </html>

@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS = {
   ollamaModel: 'qwen2.5:7b',
   keyStore: 'local', // 'local' | 'session'
   speakersPerRound: 4,
+  nudgeAfter: '2', // GM が投票を促すまでの、1人あたりの平均発言回数
   director: 'code', // 'code'（呼び出しを節約）| 'ai'
   temperature: 0.8,
   showSecrets: false,
