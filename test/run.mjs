@@ -674,4 +674,21 @@ await test('あなただけの表示：初夜に役職、毎朝の結果が物�
   }
 });
 
+
+await test('結果の言い直し：名乗った本人以外が結果を繰り返すと作り直し、仮定の推理は通す', async () => {
+  const { echoedResults } = await import('../js/game.js');
+  const s = E.newGame(1); s.day = 2;
+  E.recordClaim(s, 'kuroda', { role: 'seer', results: [{ target: 'ren', wolf: false }, { target: 'aya', wolf: true }] });
+  ['レンさんは人狼ではなかったんですね。', 'アヤさんが人狼だったなんて……。', 'つまりレンさんは人狼じゃなかった、と。'].forEach(t => assert.ok(echoedResults(s, 'misaki', t).length, t));
+  ['レンさんが人狼ではなかったなら、残りは誰でしょう。', 'もしアヤさんが人狼だったとすると、ユウトさんが怪しいです。', '黒田さんの結果を信じて、次はユウトさんを見ましょう。'].forEach(t => assert.ok(!echoedResults(s, 'misaki', t).length, t));
+  assert.equal(echoedResults(s, 'kuroda', 'レンさんは人狼ではなかった。').length, 0, '名乗った本人は言ってよい');
+  // 直らなければ、その一文だけ外す
+  const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(1) });
+  const g = new Game(ai, { storage: null }); g.s = s;
+  const v = g.checkSpeech('misaki', { speech: 'レンさんは人狼ではなかったんですね。じゃあ次はユウトさんの話を聞きたいな。' }, {});
+  assert.ok(!v.ok);
+  const f = g.autoFix('misaki', {}, v);
+  assert.equal(f.speech, 'じゃあ次はユウトさんの話を聞きたいな。');
+});
+
 console.log(`\n${passed} passed`);

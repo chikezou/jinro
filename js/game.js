@@ -196,7 +196,7 @@ export class Game {
       const obj = await this.ai.json('director', P.directorMessages(s, n, spoken), { alive: al, n, spoken });
       picks = ((obj && obj.speakers) || []).filter(x => x && al.includes(x.id)).map(x => ({ id: x.id, topic: String(x.topic || '').slice(0, 60) }));
     }
-    if (!picks.length) picks = this.codePlan(n, spoken);
+    if (!picks.length) picks = this.codePlan(n, spoken, forced.length > 0);
     const out = [...forced];
     picks.forEach(p => { if (!out.some(o => o.id === p.id)) out.push(p); });
     // 先に名乗る担当は、巡の1〜3人目のどこかに入れる（毎回1人目にならないように）
@@ -209,7 +209,7 @@ export class Game {
   }
 
   // 進行役をAIに頼まない場合：発言が少ない人と、直前に名指しされた人を優先
-  codePlan(n, spoken) {
+  codePlan(n, spoken, afterReport = false) {
     const s = this.s;
     const al = E.alive(s).filter(id => id !== HUMAN);
     const recent = s.log.filter(e => e.day === s.day && e.type === 'speech').slice(-4);
@@ -229,7 +229,8 @@ export class Game {
     const narrowing = this.talkProgress() >= 0.75 ? '今日の投票先の候補を絞る。自分が今日投票したい人を一人はっきり挙げ、理由を言う' : '';
     return order.slice(0, n).map((id, i) => ({
       id,
-      topic: (lastH && lastH.text.includes(NAME[id]) && i === 0) ? `${NAME[HUMAN]}さんに名指しされたことに答える` : topics[i] || narrowing || (named.has(id) ? '名指しされたことに答える。同じ指摘の繰り返しは避け、話を前に進める' : '直前までの発言に応じ、誰か一人への疑いか信頼を、具体的な根拠つきで述べる'),
+      topic: (lastH && lastH.text.includes(NAME[id]) && i === 0) ? `${NAME[HUMAN]}さんに名指しされたことに答える` : topics[i] || narrowing
+        || (afterReport ? '報告された結果を受けて、その先（誰を疑うか、どう動くか）を話す。結果そのものは繰り返さない' : '') || (named.has(id) ? '名指しされたことに答える。同じ指摘の繰り返しは避け、話を前に進める' : '直前までの発言に応じ、誰か一人への疑いか信頼を、具体的な根拠つきで述べる'),
     }));
   }
 
@@ -361,6 +362,9 @@ export class Game {
       problems.push('占い・霊媒の結果は能力で知った事実で、推理ではありません。結果に根拠や証拠を求めないでください。疑うなら「その人が本物の占い師（霊媒師）かどうか」を、名乗ったタイミングや同じ役職を名乗る人の有無、前後の食い違いから疑ってください');
     }
     // ルールの誤解：人狼と狂人が互いを知っている前提の台詞（訂正している台詞は通す）
+    // 他人が出した占い・霊媒の結果を、そのまま言い直さない（名乗った本人は除く）
+    const echoed = echoedResults(s, id, speech);
+    if (echoed.length) problems.push(`結果は皆もう聞いています。「${echoed[0]}」のように結果を繰り返さず、結果を受けてその先（誰を疑うか、どう動くか）を話してください`);
     if (misreadsMadman(speech)) problems.push('人狼と狂人は、お互いが誰か知りません。打ち合わせたり示し合わせたりはできません。そのルールに合うように直してください');
     if (role === 'wolf' && /私は人狼|俺は人狼|僕は人狼|私が人狼|俺が人狼|僕が人狼/.test(speech)) problems.push('人狼だと自白しないでください');
     problems.splice(0, problems.length, ...new Set(problems));
@@ -372,6 +376,13 @@ export class Game {
   // 作り直しても直らなかった場合の後始末
   autoFix(id, obj, v) {
     let speech = v.speech || '';
+    // 結果の言い直しは、その一文だけ外す（残りがあれば）
+    if (v.problems.some(p => p.includes('結果は皆もう聞いています'))) {
+      const parts = speech.split(/(?<=[。！？])/);
+      const kept = parts.filter(t => !echoedResults(this.s, id, t).length);
+      if (kept.join('').trim()) speech = kept.join('').trim();
+      v = { ...v, problems: v.problems.filter(p => !p.includes('結果は皆もう聞いています')) };
+    }
     const repl = [['シロ', '人間'], ['クロ', '人狼'], ['確白', '人間だと確定した人'], ['グレー', 'まだ何も分かっていない人'], ['吊る', '追放する'], ['吊り', '追放'], ['吊ら', '追放さ'], ['吊っ', '追放し'], ['噛む', '襲う'], ['噛み', '襲撃'], ['噛ま', '襲わ'], ['噛ん', '襲っ'], ['騙り', '偽って名乗る人'], ['対抗', '同じ役職を名乗ったもう一人'], ['処刑', '追放'], ['カミングアウト', '名乗り出']];
     repl.forEach(([a, b]) => { speech = speech.split(a).join(b); });
     speech = speech.replace(/(?<![A-Za-z])CO(?![A-Za-z])/g, '名乗り出');
@@ -676,6 +687,20 @@ export function resolveSpeaker(v, s) {
   const cast = [...(s && s.ids ? s.ids : []), ...PLAYERS.map(p => p.id), s && s.leaver, 'hayakawa'].filter(x => x && x !== HUMAN);
   const hit = cast.find(id => id === lower || NAME[id] === k);
   return hit || 'gm';
+}
+
+// 他人（名乗った占い師・霊媒師）が出した結果を、そのまま言い直している文を探す
+export function echoedResults(s, id, speech) {
+  const t = String(speech || '');
+  const out = [];
+  s.claims.filter(c => c.who !== id && ['seer', 'medium'].includes(c.role)).flatMap(c => c.results || []).forEach(r => {
+    const nm = NAME[r.target];
+    if (!nm || r.target === id) return;
+    const re = new RegExp(`${nm}(?:さん|君|くん|ちゃん)?(?:は|が)、?(人狼(?:では|じゃ)なかった|人狼じゃなかった|人狼だった|人間だった)(?!(?:なら|とすれば|とすると|としたら|とすれ|場合))`);
+    const m = t.match(re);
+    if (m && !/(なら|としたら|とすると|とすれば|もし|仮に)/.test(t.slice(Math.max(0, m.index - 6), m.index + m[0].length + 6))) out.push(m[0]);
+  });
+  return out;
 }
 
 export function misreadsMadman(t) {
