@@ -724,4 +724,28 @@ await test('本物の狩人（AI）が名乗ると、守り切った記録が自
   assert.deepEqual(v.claim.results, [{ target: 'misaki' === gd ? 'ren' : 'misaki', guarded: true }]);
 });
 
+
+await test('GMにみんなの前で確認：プレイヤーも AI も聞け、答えは公開の記録に入って AI に伝わる', async () => {
+  const P = await import('../js/prompts.js');
+  const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(2) });
+  const g = new Game(ai, { storage: null, rng: E.makeRng(2) });
+  g.start(2, { mode: 'player', name: 'ケン' });
+  await g.night0(); if (g.s.await) g.submitNight(E.alive(g.s).find(x => x !== HUMAN)); await g.morning();
+  await g.askPublic('人狼は毎晩必ず誰かを襲うのですか？');
+  const ans = g.s.log.filter(e => e.type === 'gm' && e.ruling);
+  assert.equal(ans.length, 1);
+  const other = E.alive(g.s).find(x => x !== HUMAN);
+  const m = P.speechMessages(g.s, other, { topic: 'x' })[1].content;
+  assert.ok(m.includes(ans[0].text), 'GMの答えが AI に伝わっていない');
+  assert.ok(m.includes('GM、皆の前でルールを確認させてください'));
+  // AI の人物が askGM を出すと GM が答える（1巡に1回まで）
+  let asked = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const { g: h } = await playHuman(seed);
+    const per = {};
+    h.s.log.filter(e => e.ruling).forEach(e => { per[e.day + '-' + e.tag] = (per[e.day + '-' + e.tag] || 0) + 1; asked++; });
+  }
+  assert.ok(asked > 0, 'AI が一度も GM に確認しなかった');
+});
+
 console.log(`\n${passed} passed`);

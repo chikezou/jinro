@@ -319,6 +319,7 @@ function renderControls() {
     : s.revealed ? '出演者に質問する（例：レンさん、1日目の投票の理由は？）'
     : lw ? '最後の言葉'
     : speaking && mode.value === 'say' ? (s.phase === 'revote' ? '弁明や意見を言う' : '議論で発言する（例：ユウトさん、さっきの投票の理由は？）')
+    : speaking && mode.value === 'gmpub' ? 'GMに皆の前でルールを確認する（例：人狼は毎晩必ず誰かを襲うのですか？）。答えは全員が聞きます'
     : 'GMにこっそり質問する（ルールや公開された情報について）';
   inp.disabled = !s || game.busy;
   $('ask').querySelector('button[type=submit]').disabled = !s || game.busy;
@@ -408,6 +409,7 @@ $('ask').onsubmit = e => {
   }
   if (!v) return;
   $('ask-input').value = '';
+  if (game.isPlayer && game.canSpeak() && $('ask-mode').value === 'gmpub') { game.askPublic(v); return; }
   game.ask(v);
 };
 

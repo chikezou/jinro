@@ -279,6 +279,32 @@ export class Game {
       entries.push({ type: 'claim', who: id, role: c.role, results: c.results, report: prior.length > 0, fresh: c.results.filter(r => !known.includes(r.target)) });
     }
     this.push(entries, tag);
+    // ルールで意見が割れたら、AI の人物も GM に皆の前で確認できる（1巡に1回まで）
+    const q = obj && typeof obj.askGM === 'string' ? obj.askGM.trim().slice(0, 80) : '';
+    if (q && opt.mode === 'discussion' && s.gmAskedRound !== `${s.day}-${s.talks}`) {
+      s.gmAskedRound = `${s.day}-${s.talks}`;
+      await this.gmPublic(id, q, tag);
+    }
+  }
+
+  // GM がみんなの前でルールを答える（答えは公開の記録に入り、全員に伝わる）
+  async gmPublic(asker, question, tag) {
+    const s = this.s;
+    const o = await this.ai.json('gm', P.gmMessages(s, question, { asker, pub: true }), { kind: 'gm', q: question, pub: true });
+    const a = (o && o.answer) ? String(o.answer).slice(0, 300) : 'ルールの範囲でお答えいたします。詳しくはルール説明をご確認くださいませ。';
+    this.push([{ type: 'gm', text: a, ruling: true }], tag);
+  }
+
+  // プレイヤーが GM に皆の前でルールを確認する
+  askPublic(question) {
+    const q = String(question || '').trim().slice(0, 200);
+    if (!q || !this.canSpeak()) return Promise.resolve();
+    return this.run(async () => {
+      const s = this.s;
+      const tag = s.phase === 'revote' ? `${s.day}日目・決選投票` : `${s.day}日目・議論`;
+      this.push([{ type: 'speech', who: HUMAN, text: `GM、皆の前でルールを確認させてください。${q}` }], tag);
+      await this.gmPublic(HUMAN, q, tag);
+    });
   }
 
   checkSpeech(id, obj, opt = {}) {

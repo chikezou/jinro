@@ -80,6 +80,7 @@ export function makeDummy(seed = 7, { errorRate = 0.15 } = {}) {
       const t = pick(others);
       let speech = OPEN[id](addressOf(id, t));
       if (attempt === 0 && chance(errorRate)) speech = speech.replace(addressOf(id, t), NAME[t] + (id === 'todo' ? 'さん' : '君'));
+      if (meta.day >= 2 && chance(0.04)) return { gesture: '首をかしげて', face: 'thinking', speech: `${addressOf(id, t)}の言うルールが本当か、確かめたいですね。`, askGM: '人狼は毎晩必ず誰かを襲うのですか？', claim: null, memo: '' };
       return { gesture: pick(GEST), face: pick(['normal', 'thinking', 'angry', 'worried', 'smile', 'surprised', 'sad']), speech, claim: null, memo: `${NAME[t]}が気になる。` };
     }
 
@@ -104,6 +105,7 @@ export function makeDummy(seed = 7, { errorRate = 0.15 } = {}) {
       return { divine: pick(c), memo: '占う人を選んだ。' };
     }
     if (kind === 'night_guard') return { guard: pick(meta.alive.filter(x => x !== meta.id)), memo: '守る人を選んだ。' };
+    if (kind === 'gm' && meta.pub) return { answer: '皆様にお答えいたします。人狼は二日目の夜から、毎晩必ずどなたかお一人を襲います。襲わないという選択はございません。' };
     if (kind === 'gm') return { answer: '探偵様、良いご質問でございます。ルールの範囲でお答えしますと、占い師が知るのは「人狼かどうか」だけでございます。' };
     if (kind === 'summary') return { lines: ['（ダミー）総括です。1日目の投票が流れを決めました。', '（ダミー）人狼側の好手は、占い師を偽ったことでございます。'] };
     if (kind === 'greetings') return { lines: (meta.actors || []).filter((_, i) => i % 4 !== 3).map((id, i) => ({ who: i % 2 ? NAME[id] : id, text: `（ダミー）${NAME[id]}のあいさつ${i % 2 ? '：ゲームの話' : '：演技の話'}` })) };
