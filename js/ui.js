@@ -14,6 +14,9 @@ game.firstTime = settings.firstTime !== 'no';
 game.load();
 
 let models = [];
+let waitInfo = null;
+ai.onWait = (sec, n, max) => { waitInfo = sec ? { sec, n, max, until: Date.now() + sec * 1000 } : null; render(); };
+setInterval(() => { if (waitInfo) renderStory(); }, 1000);
 let lastLogLen = -1;
 
 function saveSettings() {
@@ -58,7 +61,10 @@ function renderStory() {
       frag.appendChild(el('span', 'claim', `${NAME[e.who]}が「${ROLES[e.role]}」と名乗り出た`));
     } else if (e.type === 'detective') frag.appendChild(el('p', 'det', e.text));
   });
-  if (game.busy) frag.appendChild(el('p', 'thinking', busyText()));
+  if (game.busy) {
+    const w = waitInfo ? `AIが混んでいるので待っています…あと${Math.max(0, Math.ceil((waitInfo.until - Date.now()) / 1000))}秒（${waitInfo.n}/${waitInfo.max}回目）` : busyText();
+    frag.appendChild(el('p', 'thinking', w));
+  }
   st.replaceChildren(frag);
   if (atBottom || s.log.length !== lastLogLen) st.scrollTop = st.scrollHeight;
   lastLogLen = s.log.length;
@@ -263,7 +269,7 @@ const form = $('settings-form');
 function openSettings() {
   const f = form.elements;
   form.querySelectorAll('input[name=provider]').forEach(r => { r.checked = r.value === settings.provider; });
-  ['model', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'speakersPerRound', 'director', 'firstTime'].forEach(k => { if (f[k]) f[k].value = settings[k] ?? ''; });
+  ['model', 'fallbackModels', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'speakersPerRound', 'director', 'firstTime'].forEach(k => { if (f[k]) f[k].value = settings[k] ?? ''; });
   f.showSecrets.checked = !!settings.showSecrets;
   syncSettingsUI();
   $('settings').showModal();
@@ -278,7 +284,7 @@ function syncSettingsUI() {
 form.addEventListener('change', () => {
   const f = form.elements;
   settings.provider = form.querySelector('input[name=provider]:checked')?.value || settings.provider;
-  ['model', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'director', 'firstTime'].forEach(k => { if (f[k]) settings[k] = f[k].value; });
+  ['model', 'fallbackModels', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'director', 'firstTime'].forEach(k => { if (f[k]) settings[k] = f[k].value; });
   settings.speakersPerRound = Math.max(2, Math.min(6, +f.speakersPerRound.value || 4));
   settings.showSecrets = f.showSecrets.checked;
   saveSettings();

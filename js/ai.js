@@ -6,6 +6,7 @@ const OR_BASE = 'https://openrouter.ai/api/v1';
 export const DEFAULT_SETTINGS = {
   provider: 'dummy',
   model: '', // 遊ぶ人が選ぶ
+  fallbackModels: '', // 混雑時の予備（カンマ区切り、OpenRouter のみ）
   customUrl: 'https://openrouter.ai/api/v1/chat/completions',
   customKey: '',
   ollamaUrl: 'http://localhost:11434/v1/chat/completions',
@@ -119,16 +120,26 @@ export class AI {
     if (ep.url.includes('openrouter.ai') && !ep.key) throw new Error('OpenRouter にログインしていません');
     const body = { model: ep.model, messages, temperature: this.settings.temperature, response_format: { type: 'json_object' } };
     if (ep.url.includes('openrouter.ai')) body.usage = { include: true };
+    const fb = String(this.settings.fallbackModels || '').split(/[,\s]+/).filter(m => m && m !== ep.model);
+    if (ep.url.includes('openrouter.ai') && fb.length) body.models = [ep.model, ...fb].slice(0, 3); // 混雑時に自動で切り替え
     let r = await this.post(ep, body);
     if (r.status === 400) { delete body.response_format; r = await this.post(ep, body); } // JSON モード非対応のモデル
-    if (r.status === 429) {
-      await sleep(4000 + attempt * 4000);
+    // 混雑（429）や一時的な障害は、間を空けて何度か待つ
+    const waits = [5, 12, 25, 45];
+    for (let i = 0; i < waits.length && [429, 502, 503, 504].includes(r.status); i++) {
+      const ra = +r.headers.get('retry-after');
+      const sec = ra > 0 && ra <= 90 ? ra : waits[i];
+      this.waits = (this.waits || 0) + 1;
+      this.onWait && this.onWait(sec, i + 1, waits.length);
+      await sleep(sec * 1000);
+      this.onWait && this.onWait(0);
       r = await this.post(ep, body);
     }
     if (!r.ok) {
       let msg = '';
       try { msg = (await r.json()).error?.message || ''; } catch { /* */ }
-      throw new Error(`AIの呼び出しに失敗しました（${r.status}）${msg ? '：' + msg : ''}`);
+      const hint = r.status === 429 ? '。無料モデルが混んでいます。少し待つか、設定で別のモデルや予備のモデルを選んでください' : r.status === 401 ? '。もう一度ログインしてください' : r.status === 402 ? '。残高が足りません。無料モデル（:free）を選んでください' : '';
+      throw new Error(`AIの呼び出しに失敗しました（${r.status}）${msg ? '：' + msg : ''}${hint}`);
     }
     const j = await r.json();
     const text = j.choices?.[0]?.message?.content || '';

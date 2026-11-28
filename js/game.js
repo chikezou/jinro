@@ -288,7 +288,7 @@ export class Game {
       const tag = `${s.day}日目・${s.phase === 'revote' ? '決選投票' : '投票'}`;
       if (s.phase === 'day') { s.phase = 'vote'; this.header(`${s.day}日目・投票`); this.push(S.voteCall(), tag); }
       const voters = E.alive(s);
-      const ballots = await pool(voters, 3, async id => {
+      const ballots = await pool(voters, 2, async id => {
         const obj = await this.ai.json('vote', P.voteMessages(s, id), this.dummyMeta(id, { mode: 'vote' }));
         if (obj && typeof obj.memo === 'string') s.memos[id] = obj.memo.slice(0, 400);
         return { voter: id, target: obj && obj.target, reason: obj && String(obj.reason || '').slice(0, 200) };

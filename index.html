@@ -66,6 +66,9 @@
         <button type="button" id="load-models" class="ghost">一覧を取得</button>
       </div>
       <label><input type="checkbox" id="free-only" checked> 無料モデルだけ表示</label>
+      <label>予備のモデル（混んでいるとき自動で切り替え。カンマ区切りで2つまで）
+        <input name="fallbackModels" list="models" placeholder="例：google/gemma-4-26b-a4b-it:free" autocomplete="off">
+      </label>
       <datalist id="models"></datalist>
       <p id="model-note" class="note">無料モデルは1日50回・1分20回まで（10ドル以上購入すると1日1000回）。1ゲームはおよそ100回です。</p>
     </fieldset>
