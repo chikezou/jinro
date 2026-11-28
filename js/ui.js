@@ -14,6 +14,7 @@ game.firstTime = settings.firstTime !== 'no';
 game.load();
 
 let models = [];
+let notice = ''; // エラーではないお知らせ（名前の重複など）
 let waitInfo = null;
 ai.onWait = (sec, n, max, who) => { waitInfo = sec ? { sec, n, max, who, until: Date.now() + sec * 1000 } : null; render(); };
 setInterval(() => { if (waitInfo) renderStory(); }, 1000);
@@ -289,8 +290,8 @@ function renderControls() {
   $('ask').querySelector('button[type=submit]').disabled = !s || game.busy;
 
   const er = $('error');
-  er.hidden = !game.error;
-  er.textContent = game.error ? `エラー：${game.error}　もう一度ボタンを押すと、同じ段階をやり直します。` : '';
+  er.hidden = !game.error && !notice;
+  er.textContent = notice || (game.error ? `エラー：${game.error}　もう一度ボタンを押すと、同じ段階をやり直します。` : '');
 }
 
 function selectOf(ids, { none, pre } = {}) {
@@ -346,13 +347,13 @@ function startGame(mode) {
   if (mode === 'player') {
     const name = ($('start-name').value || '').trim().replace(/(さん|君|くん|様|ちゃん)$/, '');
     if (!name) { $('start-name').focus(); return; }
-    if (Object.values(NAME).includes(name)) { alertText(`「${name}」は登場人物と同じ名前です。別の名前にしてください。`); return; }
+    if (Object.entries(NAME).some(([id, n]) => id !== HUMAN && n === name)) { alertText(`「${name}」は登場人物と同じ名前です。別の名前にしてください。`); return; }
     settings.playerName = name; settings.playerIntro = ($('start-intro').value || '').trim(); saveSettings();
     game.start(undefined, { mode: 'player', name, intro: settings.playerIntro });
   } else game.start(undefined, { mode: 'detective' });
   render();
 }
-function alertText(t) { game.error = t; render(); game.error = null; }
+function alertText(t) { notice = t; render(); notice = ''; }
 
 function readyToCall() {
   if (settings.provider === 'openrouter') return !!loadKey() && !!settings.model;
