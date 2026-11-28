@@ -1,7 +1,7 @@
 // AI を使わない固定の場面（プロローグ・朝・投票結果・種明かし）。
 // 呼び出し回数を減らし、秘密の漏れや設定のずれを防ぐ。
 
-import { NAME, PLAYERS, EXTRAS, ROLES } from './data.js';
+import { NAME, PLAYERS, EXTRAS, ROLES, HUMAN, addressOf } from './data.js';
 
 // e: {type:'gm'|'speech'|'narration', who?, text}
 const g = text => ({ type: 'gm', text });
@@ -137,3 +137,137 @@ export function revealLines(firstTime = true) {
 
 export const EXTRA_SPEAKERS = ['hayakawa', 'gm'];
 export { EXTRAS };
+
+// ---------- 参加モード ----------
+
+// 自己紹介（ハヤカワ版と同じ台詞を使う）
+const INTRO = {
+  todo: '冗談じゃない。……まあいい、まずは顔と名前だ。俺は藤堂、建設会社をやっている。こっちは娘のユイだ。',
+  yui: 'ユイです。高校生。……お父さん、勝手に紹介しないで。',
+  kuroda: '黒田です。税理士をしています。状況が理解できませんが、冷静にいきましょう。',
+  misaki: 'ミサキです。カフェで働いてます。えっと……よろしくお願いします。',
+  ren: 'レンです。中古車を売ってます。こういうときこそ、仲良くやれたらいいよね。',
+  aya: 'アヤです。看護師をしています。具合の悪い方がいたら、遠慮なく言ってくださいね。',
+  yuto: 'ユウトです。大学院生です。ルール自体は単純ですよね。合理的に考えれば何とかなるはずです。',
+  tachibana: '橘です。弁護士をしています。事実と推測を分けて話していきましょう。',
+  ishida: '石田と申します。もう引退しましたが、役所に勤めておりました。皆さん、どうか落ち着いて。',
+};
+
+// 出ていく人ごとの台詞（人柄に合わせた理由）
+const EXIT = {
+  kuroda: ['……失礼ですが、私は付き合いきれません。根拠のない脅しに従う理由はない。外に出て、警察に連絡します。', '勧められる筋合いもありません。'],
+  misaki: ['ご、ごめんなさい。私、こういうの無理です……帰ります！', 'だって、こんなの……おかしいよ。'],
+  ren: ['まあまあ。こういうのはさ、外で話をつけたほうが早いんじゃない？　車も置いてあるし、ちょっと様子を見てくるよ。', '大丈夫、すぐ戻るから。'],
+  yuto: ['非合理的ですよね。命を懸けたゲームなんて、成立する根拠がない。ハッタリに付き合う必要はありません。僕は帰ります。', '確率的に考えて、ここに残るほうがリスクです。'],
+  tachibana: ['これは監禁にあたる行為です。私にここにいる義務はありません。外に出て、助けを呼んできます。', '私を止める法的な根拠は、ありませんね。'],
+  ishida: ['……私は年寄りです。若い人たちの代わりに、外の様子を見てまいりましょう。何もなければ、すぐ戻ります。', 'ご心配なく。'],
+};
+const SEEOFF = {
+  kuroda: '本当に出ていきましたね。……軽率な。',
+  misaki: '外、真っ暗だったよね……大丈夫かな。',
+  ren: '本当に出ていっちゃったね。度胸あるなあ。',
+  yuto: 'ある意味では合理的ですよね。付き合う義務はないわけですから。',
+  tachibana: '……戻ってくればいいのですが。',
+  ishida: '無事だとよいのですがな。',
+};
+const SHOCK = {
+  ren: 'うそでしょ……ついさっきまで、そこで話してたじゃない。',
+  ishida: 'なんということだ……。',
+  kuroda: '馬鹿な。ついさっきまで、そこで話していたんですよ。',
+  yuto: '……冗談、ですよね。',
+};
+const AFTER = {
+  ishida: 'なんということだ……。',
+  tachibana: '本当に、命が懸かっている、ということですね。',
+  misaki: 'そんな……。',
+  yuto: '……前提を、修正する必要がありますね。',
+  kuroda: '……信じられない。',
+  ren: '……マジかよ、って言いたいところだけど。',
+};
+
+export function prologueFor(s) {
+  if (s.mode !== 'player') return PROLOGUE;
+  const lv = s.leaver;
+  const here = s.ids.filter(id => id !== HUMAN);
+  const pick = (list, n, not = []) => list.filter(x => here.includes(x) && !not.includes(x)).slice(0, n);
+  const L = [
+    n('山奥の洋館。暖炉の火がはぜる広間に、十人の男女が集められている。あなたもその一人だ。重い扉が開き、燕尾服の老紳士が静かに入ってきた。'),
+    ...PROLOGUE.slice(1, 4),
+  ];
+  ['todo', 'yui', 'kuroda', 'misaki', 'ren', 'aya', 'yuto', 'tachibana', 'ishida'].forEach(id => L.push(sp(id, INTRO[id])));
+  const intro = (s.human && s.human.intro) || `${NAME[HUMAN]}です。よろしくお願いします。`;
+  L.push(sp(HUMAN, intro));
+  L.push(sp(lv, EXIT[lv][0]));
+  L.push(g(`${NAME[lv]}様。お勧めはいたしません、と申し上げましたが。`));
+  L.push(sp(lv, EXIT[lv][1]));
+  L.push(n(`${NAME[lv]}は振り返りもせず玄関の扉を押し開け、夜の庭へ出ていった。扉が閉まる重い音が広間に響く。`));
+  pick(['ren', 'yuto', 'misaki', 'kuroda', 'ishida', 'tachibana'], 2).forEach(id => L.push(sp(id, SEEOFF[id])));
+  L.push(n('しばらくして、外から短い物音がした。それきり、何も聞こえない。'));
+  const buddy = pick(['ren', 'ishida', 'kuroda', 'yuto'], 1)[0];
+  L.push(sp('todo', `……おかしいな。見てくる。${addressOf('todo', buddy)}、アヤさん、一緒に来てくれ。`));
+  L.push(n(`三人が玄関の外へ出ると、門の近くの石畳に、${NAME[lv]}がうつ伏せに倒れていた。`));
+  L.push(sp('aya', `${addressOf('aya', lv)}！　聞こえますか、${addressOf('aya', lv)}！`));
+  L.push(n('アヤが膝をつき、首筋に指を当て、口元に顔を寄せる。長い沈黙のあと、彼女はゆっくりと首を横に振った。'));
+  L.push(sp('aya', '……脈も、呼吸もありません。外傷は見当たらないのに……。'));
+  L.push(sp(buddy, SHOCK[buddy]));
+  L.push(sp('todo', 'くそっ……！　なんなんだ、これは。'));
+  L.push(n('三人が戻ると、広間に残っていた者たちは、その顔色だけで何が起きたかを悟った。'));
+  pick(['ishida', 'tachibana', 'misaki', 'yuto', 'kuroda', 'ren'], 2, [buddy]).forEach(id => L.push(sp(id, AFTER[id])));
+  L.push(sp('yui', 'お父さん……。'));
+  L.push(sp('todo', '大丈夫だ、ユイ。俺がついてる。'));
+  L.push(PROLOGUE[PROLOGUE.length - 1]);
+  return L;
+}
+
+export function endingLinesPlayer(s) {
+  const side = r => (r === 'wolf' || r === 'madman' ? 'wolves' : 'village');
+  const mine = side(s.roles[HUMAN]);
+  const w = { village: '人間側の勝利でございます。人狼は、すべて館を去りました。', wolves: '人狼側の勝利でございます。人狼の数が、人間に並びました。', draw: '三日続けて誰も去らず、誰も亡くならなかった。引き分けでございます。' }[s.winner];
+  const roles = s.ids.map(id => `${NAME[id]}様は${ROLES[s.roles[id]]}`).join('、');
+  const res = s.winner === 'draw' ? '引き分け' : s.winner === mine ? '勝利' : '敗北';
+  return [
+    n('事件は終わった。広間に残った者たちの前に、GMが進み出る。'),
+    g(w),
+    g(`皆様の役職を申し上げます。${roles}。`),
+    g(`${NAME[HUMAN]}様は${ROLES[s.roles[HUMAN]]}。${mine === 'wolves' ? '人狼側' : '人間側'}として、${res}でございます。`),
+  ];
+}
+
+const HELLO = {
+  kuroda: '最後まで付き合ってくださって、ありがとうございました。',
+  misaki: '私、途中でセリフ飛びそうになっちゃって……えへへ。',
+  ren: 'どうでした？　俺、けっこう怪しく見えたでしょ。',
+  aya: 'お疲れさまでした。ハラハラされたでしょう？',
+  todo: 'いやあ、ユイ役の子が泣きそうな顔するもんだから、本気で守りたくなっちゃってね。',
+  yuto: '本物の参加者がいると、こっちも緊張しました。',
+  yui: '藤堂さん、ほんとのお父さんみたいだった！　楽しかったです。',
+  tachibana: '弁護士役、ちゃんと賢そうに見えてました？',
+  ishida: 'いやはや、年寄りにはなかなか骨の折れる舞台でしたな。',
+};
+const FALLEN = {
+  kuroda: '門の前で倒れるの、スーツが汚れないか気が気じゃなかったですよ。',
+  misaki: '出番、最初だけでした！　外、本当に寒かったです〜。',
+  ren: 'いやー寒かった！　出番は最初だけなのに、ギャラはみんなと同じなんですよ。',
+  yuto: '倒れてる間、笑いをこらえるのが一番大変でした。',
+  tachibana: '倒れ方、リアルでした？　三回練習したんです。',
+  ishida: 'この歳で石畳に寝そべるのは、なかなか堪えましたな。',
+};
+
+export function revealLinesPlayer(s, firstTime = true) {
+  const lv = s.leaver;
+  const L = [
+    n(`GMがぱん、と手を叩いた。広間の照明が一斉に明るくなる。奥の扉が開き、館を去ったはずの人々が、笑顔で次々と戻ってきた。門の前で倒れていた${NAME[lv]}も、照れくさそうにその中にいる。`),
+  ];
+  if (firstTime) {
+    L.push(g(`${NAME[HUMAN]}様、驚かせてしまい申し訳ございません。種明かしをいたしましょう。`));
+    L.push(g(`まず、${NAME[HUMAN]}様以外の参加者は全員、私が集めた俳優でございます。`));
+    L.push(g(`次に、${NAME[lv]}様も、夜に襲われた方も、館を去った方も、どなたも亡くなってはおりません。`));
+    L.push(g(`そしてこの館の人狼ゲームは、${NAME[HUMAN]}様がこの極限の場でどう考え、どう振る舞われるかを拝見するために、私が用意した舞台でございました。`));
+  } else {
+    L.push(g(`${NAME[HUMAN]}様、ご存じのとおり、ほかの皆様は俳優で、どなたも亡くなってはおりません。`));
+  }
+  L.push(sp(lv, FALLEN[lv]));
+  s.ids.filter(id => id !== HUMAN).forEach(id => L.push(sp(id, HELLO[id])));
+  L.push(g(`では感想戦といたしましょう。${NAME[HUMAN]}様、誰に何をお尋ねになっても構いません。`));
+  return L;
+}

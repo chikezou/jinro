@@ -98,6 +98,13 @@ export const EXTRAS = {
 export const NAME = Object.fromEntries([...PLAYERS, ...Object.values(EXTRAS)].map(p => [p.id, p.name]));
 export const byId = id => PLAYERS.find(p => p.id === id);
 
+// 参加モード：人間のプレイヤー（id は 'you'）。全員から「〇〇さん」と呼ばれる。
+export const HUMAN = 'you';
+export function setHumanName(name) { NAME[HUMAN] = name || 'あなた'; }
+setHumanName('あなた');
+// プロローグで館を出ていく候補（藤堂・ユイ・アヤは必ず残る）
+export const LEAVERS = ['kuroda', 'misaki', 'ren', 'yuto', 'tachibana', 'ishida'];
+
 // 公開されているプロフィール（全員が知ってよい）
 export function publicProfile(p) {
   return `${p.name}（${p.age}歳・${p.job}）`;
@@ -105,6 +112,7 @@ export function publicProfile(p) {
 
 // 呼び方：speaker が target を呼ぶときの正しい形
 export function addressOf(speakerId, targetId) {
+  if (targetId === HUMAN) return NAME[HUMAN] + 'さん';
   const t = byId(targetId);
   if (!t) return NAME[targetId] || targetId;
   if (speakerId === 'todo') {

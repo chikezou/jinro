@@ -2,8 +2,9 @@
 // WorldOS 版 hidden-role-case-board のロジックを移植し、行き詰まらないように
 // 「不正・欠けた票は棄権」「夜の不正な行動は代わりの対象」にしている。
 
-import { PLAYERS, DECK, pointsFor } from './data.js';
+import { PLAYERS, DECK, pointsFor, HUMAN, LEAVERS } from './data.js';
 
+// 探偵モードの参加者（9人の人物）
 export const IDS = PLAYERS.map(p => p.id);
 
 export function makeRng(seed) {
@@ -30,33 +31,46 @@ export function shuffle(arr, rng) {
   return a;
 }
 
-export function deal(rng) {
+export function deal(rng, ids = IDS) {
   const deck = [];
   DECK.forEach(([r, n]) => { for (let i = 0; i < n; i++) deck.push(r); });
-  if (deck.length !== IDS.length) throw new Error('配役の数が人数と合いません');
+  if (deck.length !== ids.length) throw new Error('配役の数が人数と合いません');
   const d = shuffle(deck, rng);
-  return Object.fromEntries(IDS.map((id, i) => [id, d[i]]));
+  return Object.fromEntries(ids.map((id, i) => [id, d[i]]));
 }
 
-export function newGame(seed) {
+// opt.mode: 'detective'（観戦）| 'player'（参加）。参加モードでは6人から1人がプロローグで館を出ていき、
+// 残る8人と人間で9人になる。opt.leaver で出ていく人を固定できる（テスト用）。
+export function newGame(seed, opt = {}) {
   const rng = makeRng(seed);
-  const roles = deal(rng);
+  const mode = opt.mode === 'player' ? 'player' : 'detective';
+  let ids = IDS.slice();
+  let leaver = 'hayakawa';
+  if (mode === 'player') {
+    leaver = LEAVERS.includes(opt.leaver) ? opt.leaver : LEAVERS[rng(LEAVERS.length)];
+    ids = [...IDS.filter(x => x !== leaver), HUMAN];
+  }
+  const roles = deal(rng, ids);
   const knowledge = {};
-  IDS.forEach(id => {
+  ids.forEach(id => {
     knowledge[id] = { seer: [], medium: [], guard: [] };
-    if (roles[id] === 'wolf') knowledge[id].partners = IDS.filter(x => x !== id && roles[x] === 'wolf');
+    if (roles[id] === 'wolf') knowledge[id].partners = ids.filter(x => x !== id && roles[x] === 'wolf');
   });
   return {
-    version: 1,
+    version: 2,
+    mode,
+    ids,
+    leaver,
+    human: mode === 'player' ? { name: opt.name || 'あなた', intro: opt.intro || '' } : null,
     phase: 'prologue',
     day: 0,
     roles,
-    status: Object.fromEntries(IDS.map(id => [id, { state: 'alive', day: 0 }])),
+    status: Object.fromEntries(ids.map(id => [id, { state: 'alive', day: 0 }])),
     log: [],          // 公開ログ（探偵にも見える）
     claims: [],       // 公開された名乗り出
     votes: [],        // 公開された投票（棄権を含む）
     knowledge,        // 本人だけの知識（コードが保存して毎回渡す）
-    memos: Object.fromEntries(IDS.map(id => [id, ''])),
+    memos: Object.fromEntries(ids.map(id => [id, ''])),
     secret: { nights: [], voteReasons: [] }, // 感想戦まで誰にも見せない
     quietDays: 0,
     talks: 0,
@@ -67,7 +81,8 @@ export function newGame(seed) {
   };
 }
 
-export const alive = s => IDS.filter(id => s.status[id].state === 'alive');
+export const idsOf = s => s.ids || IDS;
+export const alive = s => idsOf(s).filter(id => s.status[id].state === 'alive');
 export const aliveWith = (s, role) => alive(s).filter(id => s.roles[id] === role);
 export const isWolf = (s, id) => s.roles[id] === 'wolf';
 
@@ -179,7 +194,7 @@ export function resolveNight(s, acts, first, extra = {}) {
     }
   }
   if (seer && acts.divine) s.knowledge[seer].seer.push({ day: s.day, target: acts.divine, wolf: isWolf(s, acts.divine) });
-  const ex = IDS.find(id => s.status[id].state === 'exiled' && s.status[id].day === s.day);
+  const ex = idsOf(s).find(id => s.status[id].state === 'exiled' && s.status[id].day === s.day);
   if (medium && ex && !first) s.knowledge[medium].medium.push({ day: s.day, target: ex, wolf: isWolf(s, ex) });
   s.secret.nights.push({ day: s.day, ...acts, killed, ...extra });
   s.quietDays = first ? 0 : (killed || ex ? 0 : s.quietDays + 1);
@@ -211,7 +226,7 @@ export function nominate(s, target) {
   const day = Math.max(1, s.day);
   if (s.nominations.length >= 2) return null;
   if (s.nominations.some(n => n.target === target)) return null;
-  if (!IDS.includes(target)) return null;
+  if (!idsOf(s).includes(target)) return null;
   const n = { day, target, points: pointsFor(day) };
   s.nominations.push(n);
   return n;

@@ -16,6 +16,13 @@ WorldOS 版の問題（秘密の漏れ、知識の忘却、物語が勝手に進
 - OpenRouter の OAuth PKCE ログイン、モデル一覧、自分のキー、Ollama の接続を実装済み。**本物のAIではまだ試していない。**
 - 呼び出し回数：ダミーで1ゲーム平均約95回。
 
+## 追加（2026-11-28 午後）
+
+- GitHub Pages で公開済み：https://chikezou.github.io/jinro/
+- OpenRouter の混雑（429）対策：待って再試行、予備のモデル、1日の上限なら即停止、残り回数の表示。
+- 参加モードを追加（README の「遊び方」）。プレイヤーの id は `you`。ゲームごとの参加者は `s.ids`、プロローグで死ぬ人は `s.leaver`。
+- 無料モデル（1日50回）では1ゲームを通せない。テンポのためにも有料の軽いモデルが現実的。
+
 ## 次にやること
 
 1. GitHub への push を可能にする（Claude GitHub App を `chikezou/jinro` にインストール：https://github.com/apps/claude/installations/select_target ）。

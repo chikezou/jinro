@@ -214,7 +214,6 @@ await test('呼び出し回数：議論の進行役をAIにしたときの増分
   console.log('     進行役=コード 平均', (a / 30).toFixed(1), '回 ／ 進行役=AI 平均', (b / 30).toFixed(1), '回');
 });
 
-console.log(`\n${passed} passed`);
 
 await test('通信：ヘッダーに日本語などの非ASCII文字を入れない', async () => {
   const src = (await import('node:fs')).readFileSync(new URL('../js/ai.js', import.meta.url), 'utf8');
@@ -231,3 +230,120 @@ await test('通信：エラーの種類を見分ける（1日の上限はやり�
   assert.equal(p.kind, 'other'); assert.equal(p.provider, 'Google AI Studio');
   assert.equal((await readError(new Response('not json', { status: 503 }))).kind, 'other');
 });
+
+// ---------- 参加モード ----------
+const { HUMAN, LEAVERS, NAME: NM } = await import('../js/data.js');
+
+async function playHuman(seed, { leaver } = {}) {
+  const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(seed) });
+  const g = new Game(ai, { storage: null, rng: E.makeRng(seed + 7) });
+  const r = E.makeRng(seed + 99);
+  g.start(seed, { mode: 'player', name: 'ケン', intro: 'ケンです。会社員です。', leaver });
+  let guard = 0;
+  const trace = [];
+  while (guard++ < 300) {
+    const a = g.actions();
+    const s = g.s;
+    trace.push(a.join('/') + '@' + s.phase);
+    if (a.includes('aftertalk')) break;
+    if (a[0] === 'human_vote') await g.vote(r(10) === 0 ? null : s.await.candidates[r(s.await.candidates.length)]);
+    else if (a[0] === 'human_night') {
+      const al = E.alive(s).filter(x => x !== HUMAN);
+      g.submitNight(r(8) === 0 ? 'nobody' : s.await.suggestion || al[r(al.length)]);
+    } else if (a[0] === 'human_last_words') g.lastWords(r(2) ? 'あとは頼んだ。' : '');
+    else if (a[0] === 'night0') await g.night0();
+    else if (a[0] === 'morning') await g.morning();
+    else if (a.includes('talk')) {
+      if (g.canSpeak() && r(2)) {
+        const t = E.alive(s).filter(x => x !== HUMAN);
+        const role = s.roles[HUMAN];
+        let claim = null;
+        if (role === 'seer' && s.day >= 1 && r(2)) claim = { role: 'seer', results: s.knowledge[HUMAN].seer.map(k => ({ target: k.target, wolf: k.wolf })) };
+        g.say(`${NM[t[r(t.length)]]}さん、さっきの発言の根拠は？`, claim);
+      }
+      if (s.talks < 2) await g.talk(); else await g.vote();
+    } else if (a[0] === 'vote') await g.vote();
+    else if (a[0] === 'night') await g.night();
+    else if (a[0] === 'reveal') await g.reveal();
+    else throw new Error('知らない操作: ' + a.join(','));
+    if (g.error) throw new Error(g.error);
+  }
+  return { g, trace };
+}
+
+await test('参加モード：出ていく人は6人から選ばれ、藤堂・ユイ・アヤは必ず残る', () => {
+  const seen = new Set();
+  for (let seed = 1; seed <= 200; seed++) {
+    const s = E.newGame(seed, { mode: 'player', name: 'ケン' });
+    assert.equal(s.ids.length, 9);
+    assert.ok(LEAVERS.includes(s.leaver));
+    assert.ok(!s.ids.includes(s.leaver));
+    ['todo', 'yui', 'aya', HUMAN].forEach(x => assert.ok(s.ids.includes(x)));
+    seen.add(s.leaver);
+  }
+  assert.equal(seen.size, 6);
+});
+
+await test('参加モード：プロローグに自分の自己紹介と出ていく人が入り、ハヤカワは出ない', async () => {
+  const { prologueFor } = await import('../js/script.js');
+  for (const lv of LEAVERS) {
+    const s = E.newGame(1, { mode: 'player', name: 'ケン', intro: 'ケンです。', leaver: lv });
+    const L = prologueFor(s);
+    assert.ok(L.some(e => e.who === HUMAN && e.text === 'ケンです。'));
+    assert.ok(L.some(e => e.who === lv && e.type === 'speech'));
+    assert.ok(!L.some(e => e.who === 'hayakawa' || (e.text || '').includes('ハヤカワ')));
+    assert.ok(L.some(e => e.who === 'aya' && e.text.includes('脈')));
+    // 出ていった人は、確認した後の場面では話さない
+    const found = L.findIndex(e => (e.text || '').includes('うつ伏せに倒れていた'));
+    assert.ok(!L.slice(found).some(e => e.who === lv));
+  }
+});
+
+await test('参加モード：人間を自動で動かして300ゲームを最後まで通せる', async () => {
+  const roles = {};
+  for (let seed = 1; seed <= 300; seed++) {
+    const { g } = await playHuman(seed);
+    assert.ok(g.s.revealed, `seed ${seed} が終わらない`);
+    const r = g.s.roles[HUMAN]; roles[r] = (roles[r] || 0) + 1;
+    assert.ok(g.s.log.some(e => e.tag === '種明かし' && e.who === g.s.leaver));
+  }
+  console.log('     人間の役職の内訳:', roles);
+});
+
+await test('参加モード：AI の呼び出しに人間の秘密が入らない', async () => {
+  for (let seed = 1; seed <= 60; seed++) {
+    const { g } = await playHuman(seed);
+    const s = g.s;
+    const hr = s.roles[HUMAN];
+    for (const c of g.calls) {
+      if (['summary', 'aftertalk'].includes(c.kind)) continue;
+      const text = c.messages.map(m => m.content).join('\n');
+      assert.ok(!text.includes('配役：'));
+      if (c.kind === 'night_wolves') continue; // 人狼の相談は仲間（人間）が人狼だと知ってよい
+      if (c.kind === 'gm' || c.kind === 'director') { assert.ok(!text.includes('あなたの役職')); continue; }
+      const me = PLAYERS.find(p => text.includes(`あなたは${p.name}（`));
+      assert.ok(me, c.kind);
+      if (hr === 'wolf' && s.roles[me.id] !== 'wolf') assert.ok(!text.includes('仲間の人狼は'), `${me.name}に人狼の仲間情報`);
+      if (hr === 'seer') assert.ok(!text.includes('あなたの占い結果'), `${me.name}に占い結果`);
+    }
+  }
+});
+
+await test('参加モード：人間が名指しされたら巡が止まる', async () => {
+  let stopped = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(seed) });
+    const g = new Game(ai, { storage: null, rng: E.makeRng(seed) });
+    g.start(seed, { mode: 'player', name: 'ミサト' });
+    await g.night0(); if (g.s.await) g.submitNight(E.alive(g.s).find(x => x !== HUMAN));
+    await g.morning(); await g.talk(); await g.talk();
+    if (g.s.named) {
+      stopped++;
+      const last = g.s.log.filter(e => e.type === 'speech').pop();
+      assert.ok(last.text.includes('ミサト'));
+    }
+  }
+  assert.ok(stopped > 0, '一度も名指しされなかった');
+});
+
+console.log(`\n${passed} passed`);

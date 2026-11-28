@@ -82,3 +82,13 @@ label { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .row.end { justify-content: flex-end; }
 .row input[name=model] { flex: 1; min-width: 200px; }
+
+.line.me .who { color: #8fc4d6; }
+.det[data-who]::before { content: attr(data-who) "　"; }
+.warn { color: var(--bad); font-size: 13px; }
+.win { color: var(--acc); font-weight: 600; }
+.startform { display: grid; gap: 8px; margin: 16px 0; font-family: var(--sans); font-size: 14px; }
+.startform input { min-width: 240px; }
+.claim-panel { border: 1px solid var(--acc2); border-radius: 8px; padding: 8px 10px; display: grid; gap: 6px; }
+#controls .line { font-family: var(--serif); }
+[hidden] { display: none !important; }

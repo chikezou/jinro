@@ -1,7 +1,7 @@
 import { AI, DEFAULT_SETTINGS, loadKey, saveKey, startLogin, finishLogin, listModels, freeQuota } from './ai.js';
 import { Game } from './game.js';
 import { makeDummy } from './dummy.js';
-import { NAME, ROLES, PLAYERS, pointsFor } from './data.js';
+import { NAME, ROLES, PLAYERS, pointsFor, HUMAN } from './data.js';
 import * as E from './engine.js';
 
 const $ = id => document.getElementById(id);
@@ -37,12 +37,19 @@ function renderStory() {
   const st = $('story');
   const s = game.s;
   if (!s) {
+    const name = el('input'); name.id = 'start-name'; name.maxLength = 8; name.placeholder = '例：ケン'; name.value = settings.playerName || '';
+    const intro = el('input'); intro.id = 'start-intro'; intro.maxLength = 60; intro.placeholder = '例：ケンです。会社員をしています。'; intro.value = settings.playerIntro || '';
+    const l1 = el('label', '', '名前 '); l1.appendChild(name);
+    const l2 = el('label', '', '自己紹介の一言 '); l2.appendChild(intro);
     st.replaceChildren(
       el('div', 'hd', '洋館人狼事件'),
-      el('p', 'nar', '山奥の洋館で、命を懸けた人狼ゲームが始まろうとしている。あなたは「探偵」として招かれた観察者。議論には加われず、声も参加者には届かない。GMにだけ質問できる。'),
-      el('p', 'nar', '人狼だと思う人を、最大2人まで指名できる。早く当てるほど得点が高い。'),
-      el('p', 'nar', '初めに右上の「設定」で、AIの接続先を選んでください。ダミーのままでも、流れを試せます。'),
+      el('p', 'nar', '山奥の洋館で、命を懸けた人狼ゲームが始まろうとしている。'),
+      el('p', 'nar', '【探偵として観戦】あなたは招かれた観察者。議論には加われず、声も参加者には届かない。GMにだけ質問できる。人狼だと思う人を最大2人まで指名でき、早く当てるほど得点が高い。'),
+      el('p', 'nar', '【参加者として遊ぶ】あなたも10人の一人として館に集められる。役職を告げられ、議論し、投票し、生き残りを目指す。皆からは「〇〇さん」と呼ばれる。'),
+      el('div', 'startform', null),
+      el('p', 'note', '初めに右上の「設定」で、AIの接続先を選んでください。ダミーのままでも、流れを試せます。'),
     );
+    st.querySelector('.startform').append(l1, l2);
     lastLogLen = -1;
     return;
   }
@@ -52,14 +59,19 @@ function renderStory() {
     if (e.type === 'system') frag.appendChild(el('div', 'hd', e.text));
     else if (e.type === 'narration') frag.appendChild(el('p', 'nar', e.text));
     else if (e.type === 'speech' || e.type === 'gm') {
-      const p = el('p', 'line' + (e.type === 'gm' ? ' gm' : ''));
+      const p = el('p', 'line' + (e.type === 'gm' ? ' gm' : '') + (e.who === HUMAN ? ' me' : ''));
       if (e.gesture) p.appendChild(el('span', 'ges', `${NAME[e.who]}は${e.gesture}`));
       p.appendChild(el('span', 'who', e.type === 'gm' ? 'GM' : NAME[e.who] || e.who));
       p.appendChild(document.createTextNode(`「${e.text}」`));
       frag.appendChild(p);
     } else if (e.type === 'claim') {
-      frag.appendChild(el('span', 'claim', `${NAME[e.who]}が「${ROLES[e.role]}」と名乗り出た`));
-    } else if (e.type === 'detective') frag.appendChild(el('p', 'det', e.text));
+      const res = (e.results || []).map(r => `${NAME[r.target]}は${r.wolf ? '人狼だった' : '人狼ではなかった'}`).join('、');
+      frag.appendChild(el('span', 'claim', `${NAME[e.who]}が「${ROLES[e.role]}」と名乗り出た${res ? '（' + res + '）' : ''}`));
+    } else if (e.type === 'detective') {
+      const d = el('p', 'det', e.text);
+      if (game.isPlayer) d.dataset.who = s.revealed ? NAME[HUMAN] : `${NAME[HUMAN]}（GMにこっそり）`;
+      frag.appendChild(d);
+    }
   });
   if (game.busy) {
     const w = waitInfo ? `AI${waitInfo.who ? '（' + waitInfo.who + '）' : ''}が混んでいるので待っています…あと${Math.max(0, Math.ceil((waitInfo.until - Date.now()) / 1000))}秒（${waitInfo.n}/${waitInfo.max}回目）` : busyText();
@@ -100,19 +112,24 @@ function renderBoard() {
   if (s.phase === 'ended') {
     const w = { village: '人間側の勝利', wolves: '人狼側の勝利', draw: '引き分け' }[s.winner];
     const kids = [el('p', '', w)];
+    if (game.isPlayer) {
+      const side = ['wolf', 'madman'].includes(s.roles[HUMAN]) ? 'wolves' : 'village';
+      kids.push(el('p', 'win', s.winner === 'draw' ? 'あなた：引き分け' : s.winner === side ? 'あなた：勝利' : 'あなた：敗北'));
+    }
     if (s.detective) {
       kids.push(el('p', '', `探偵：${s.detective.result}　${s.detective.total > 0 ? '+' : ''}${s.detective.total}点`));
       kids.push(ul(s.detective.list.map(n => li(`${NAME[n.target]}（${n.day}日目）`, `${n.correct ? '正解' : '誤り'} ${n.score > 0 ? '+' : ''}${n.score}`, '', n.correct ? 'ok' : 'bad'))));
     }
-    if (s.revealed) kids.push(ul(PLAYERS.map(p => li(p.name, ROLES[s.roles[p.id]]))));
+    if (s.revealed) kids.push(ul(s.ids.map(id => li(NAME[id], ROLES[s.roles[id]]))));
     parts.push(sec('結果', kids));
   }
 
-  parts.push(sec('参加者', [ul(PLAYERS.map(p => {
-    const st = s.status[p.id];
+  if (game.isPlayer) parts.push(mySection(s));
+  parts.push(sec('参加者', [ul(s.ids.map(id => {
+    const st = s.status[id];
     const tag = st.state === 'alive' ? '生存' : st.state === 'exiled' ? `${st.day}日目 追放` : `${st.day}日目 死亡`;
-    return li(p.name, tag, st.state === 'alive' ? '' : 'dead', st.state === 'alive' ? '' : 'bad');
-  }))]));
+    return li(NAME[id] + (id === HUMAN ? '（あなた）' : ''), tag, st.state === 'alive' ? '' : 'dead', st.state === 'alive' ? '' : 'bad');
+  })), el('p', 'note', `プロローグで死亡：${NAME[s.leaver || 'hayakawa']}`)]));
 
   parts.push(sec('名乗り出', s.claims.length ? [ul(s.claims.map(c => {
     const res = (c.results || []).map(r => `${NAME[r.target]}${r.wolf ? '＝人狼' : '＝人間'}`).join('・');
@@ -125,7 +142,7 @@ function renderBoard() {
     parts.push(sec(`直近の投票（${ld.day}日目${ld.round === 2 ? '・決選' : ''}）`, [ul(vs.map(v => li(`${NAME[v.voter]} → ${v.target ? NAME[v.target] : '棄権'}`, null)))]));
   }
 
-  parts.push(nominationSection(s));
+  if (!game.isPlayer) parts.push(nominationSection(s));
 
   const u = s.usage;
   const kinds = Object.entries(u.byKind).map(([k, n]) => `${KIND[k] || k} ${n}`).join('、');
@@ -140,6 +157,28 @@ function renderBoard() {
   b.replaceChildren(...parts);
 }
 const KIND = { speech: '発言', vote: '投票', director: '進行役', night_wolves: '人狼', night_seer: '占い', night_guard: '護衛', gm: 'GM', summary: '総括', aftertalk: '感想戦' };
+
+// 参加モード：自分だけが知っていること
+function mySection(s) {
+  const kids = [];
+  const r = s.roles[HUMAN];
+  const k = s.knowledge[HUMAN];
+  const st = s.status[HUMAN];
+  if (s.phase === 'prologue') kids.push(el('p', 'note', '役職は今夜、GMから告げられます。'));
+  else {
+    kids.push(el('p', 'win', `あなたの役職：${ROLES[r]}`));
+    const goal = { villager: '人狼をすべて追放する。役職を偽らない。', seer: '毎夜1人が人狼かどうかを知る。いつ名乗り出るかは自由。', medium: '前日に追放された人が人狼だったかを知る。', guard: '毎夜1人を人狼から守る（自分は守れない）。', wolf: '人間のふりをして生き残り、人間側を減らす。', madman: '人間だが、人狼側の勝利を目指す。人狼が誰かは知らない。' }[r];
+    kids.push(el('p', 'note', goal));
+    if (r === 'wolf') kids.push(el('p', '', '仲間の人狼：' + (k.partners || []).map(x => NAME[x] + (s.status[x].state === 'alive' ? '' : '（不在）')).join('、')));
+    const lines = [];
+    (k.seer || []).forEach(x => lines.push(li(`${x.day === 0 ? '初夜' : x.day + '日目の夜'}に${NAME[x.target]}を占った`, x.wolf ? '人狼' : '人狼ではない', '', x.wolf ? 'bad' : 'ok')));
+    (k.medium || []).forEach(x => lines.push(li(`${x.day}日目に追放された${NAME[x.target]}`, x.wolf ? '人狼' : '人狼ではない', '', x.wolf ? 'bad' : 'ok')));
+    (k.guard || []).forEach(x => lines.push(li(`${x.day}日目の夜に${NAME[x.target]}を守った`, x.success ? '襲撃を防いだ' : '')));
+    if (lines.length) kids.push(ul(lines));
+    if (st.state !== 'alive') kids.push(el('p', 'warn', `あなたは${st.day}日目に${st.state === 'exiled' ? '追放されました' : '襲われました'}。ここからは観戦です。`));
+  }
+  return sec(`あなた（${NAME[HUMAN]}）`, kids);
+}
 
 function providerLabel() {
   if (settings.provider === 'dummy') return '接続先：ダミー（AIは呼んでいません）';
@@ -179,9 +218,9 @@ function nominationSection(s) {
 function secretSection(s) {
   const d = el('div', 'sec secret');
   d.appendChild(el('h2', '', '秘密（開発者向け・ネタバレ）'));
-  d.appendChild(el('p', 'note', '配役：' + PLAYERS.map(p => `${p.name}=${ROLES[s.roles[p.id]]}`).join('、')));
+  d.appendChild(el('p', 'note', '配役：' + s.ids.map(id => `${NAME[id]}=${ROLES[s.roles[id]]}`).join('、')));
   d.appendChild(el('p', 'note', 'メモ：'));
-  d.appendChild(ul(PLAYERS.map(p => li(`${p.name}：${s.memos[p.id] || '—'}`, null))));
+  d.appendChild(ul(s.ids.filter(id => id !== HUMAN).map(id => li(`${NAME[id]}：${s.memos[id] || '—'}`, null))));
   const recent = game.calls.slice(-6).reverse();
   recent.forEach(c => {
     const det = el('details');
@@ -199,40 +238,113 @@ function renderControls() {
   const c = $('controls');
   const s = game.s;
   const kids = [];
-  const acts = game.actions();
+  const acts = game.busy ? [] : game.actions();
+  const button = (label, fn, cls = '') => { const b = el('button', cls, label); b.type = 'button'; b.disabled = game.busy; b.onclick = fn; kids.push(b); return b; };
   acts.forEach(a => {
     if (a === 'aftertalk') return;
+    if (a === 'start') {
+      button('探偵として観戦する', () => startGame('detective'), 'ghost');
+      button('参加者として遊ぶ', () => startGame('player'));
+      return;
+    }
+    if (a === 'human_vote') return kids.push(...humanVote(s));
+    if (a === 'human_night') return kids.push(...humanNight(s));
+    if (a === 'human_last_words') {
+      kids.push(el('span', 'note', 'あなたは追放されることになりました。最後の言葉を入力欄に書いて送るか、'));
+      button('何も言わずに去る', () => game.lastWords(''), 'ghost');
+      return;
+    }
     let label = LABEL[a];
     if (a === 'vote' && s && s.phase === 'revote') label = '決選投票へ';
     if (a === 'vote' && s && s.phase === 'vote') label = '投票をやり直す';
     if (a === 'talk' && s && s.talks) label += `（${s.talks}巡目まで済み）`;
-    const b = el('button', a === 'vote' || a === 'start' ? '' : 'ghost', label);
-    b.type = 'button';
-    b.disabled = game.busy;
-    b.onclick = () => act(a);
-    kids.push(b);
+    button(label, () => act(a), a === 'vote' ? '' : 'ghost');
   });
   if (s && s.phase === 'day' && s.talks >= 3) kids.push(el('span', 'note', 'GMが投票を促しています'));
+  if (s && s.named && game.canSpeak()) kids.push(el('span', 'warn', 'あなたが名指しされました。入力欄から答えられます。'));
   c.replaceChildren(...kids);
 
+  // 入力欄
   const inp = $('ask-input');
-  inp.placeholder = !s ? '事件が始まると、GMに質問できます' : s.revealed ? '出演者に質問する（例：レンさん、1日目の投票の理由は？）' : 'GMに質問する（ルールや公開された情報について）';
+  const mode = $('ask-mode');
+  const speaking = game.isPlayer && game.canSpeak();
+  mode.hidden = !speaking;
+  $('claim-toggle').hidden = !speaking || $('ask-mode').value !== 'say';
+  $('claim-panel').hidden = $('claim-toggle').hidden || !claimOpen;
+  const lw = s && s.await && s.await.kind === 'last_words';
+  inp.placeholder = !s ? '事件が始まると、GMに質問できます'
+    : s.revealed ? '出演者に質問する（例：レンさん、1日目の投票の理由は？）'
+    : lw ? '最後の言葉'
+    : speaking && mode.value === 'say' ? (s.phase === 'revote' ? '弁明や意見を言う' : '議論で発言する（例：ユウトさん、さっきの投票の理由は？）')
+    : 'GMにこっそり質問する（ルールや公開された情報について）';
   inp.disabled = !s || game.busy;
-  $('ask').querySelector('button').disabled = !s || game.busy;
+  $('ask').querySelector('button[type=submit]').disabled = !s || game.busy;
 
   const er = $('error');
   er.hidden = !game.error;
   er.textContent = game.error ? `エラー：${game.error}　もう一度ボタンを押すと、同じ段階をやり直します。` : '';
 }
 
-async function act(a) {
-  if (a === 'start') {
-    if (settings.provider !== 'dummy' && !readyToCall()) { openSettings(); return; }
-    game.start();
-    return render();
+function selectOf(ids, { none, pre } = {}) {
+  const sel = el('select');
+  if (none) sel.appendChild(Object.assign(el('option', '', none), { value: '' }));
+  ids.forEach(id => { const o = el('option', '', NAME[id]); o.value = id; if (id === pre) o.selected = true; sel.appendChild(o); });
+  return sel;
+}
+
+function humanVote(s) {
+  const sel = selectOf(s.await.candidates, { none: '棄権する' });
+  const b = el('button', '', s.runoff.length ? '決選投票に入れる' : '投票する');
+  b.type = 'button'; b.disabled = game.busy;
+  b.onclick = async () => {
+    const t = sel.value || null;
+    if (await confirmBox(t ? `${NAME[t]}に投票しますか？` : '棄権しますか？')) game.vote(t);
+  };
+  return [el('span', 'note', '追放したい人を1人選んでください（他の人の票は見えません）。'), sel, b];
+}
+
+function humanNight(s) {
+  const w = s.await;
+  const al = s.ids.filter(id => s.status[id].state === 'alive' && id !== HUMAN);
+  let ids = al, text = '';
+  if (w.act === 'divine') {
+    const seen = s.knowledge[HUMAN].seer.map(x => x.target);
+    ids = al.filter(x => !seen.includes(x));
+    text = '占い師として、人狼かどうかを知りたい1人を選んでください。';
+  } else if (w.act === 'guard') text = '狩人として、今夜人狼から守る1人を選んでください。';
+  else {
+    ids = al.filter(x => s.roles[x] !== 'wolf');
+    text = '人狼として、今夜襲う1人を選んでください。';
   }
+  const out = [el('span', 'note', text)];
+  if (w.act === 'attack' && w.talk) {
+    const partner = (s.knowledge[HUMAN].partners || []).find(x => s.status[x].state === 'alive');
+    out.push(el('span', 'line', `${NAME[partner] || '仲間'}（ひそひそと）「${w.talk}」`));
+  }
+  const sel = selectOf(ids, { pre: w.suggestion });
+  const b = el('button', '', '決める');
+  b.type = 'button'; b.disabled = game.busy;
+  b.onclick = () => game.submitNight(sel.value);
+  out.push(sel, b);
+  return out;
+}
+
+async function act(a) {
   await game[a]();
 }
+
+function startGame(mode) {
+  if (settings.provider !== 'dummy' && !readyToCall()) { openSettings(); return; }
+  if (mode === 'player') {
+    const name = ($('start-name').value || '').trim().replace(/(さん|君|くん|様|ちゃん)$/, '');
+    if (!name) { $('start-name').focus(); return; }
+    if (Object.values(NAME).includes(name)) { alertText(`「${name}」は登場人物と同じ名前です。別の名前にしてください。`); return; }
+    settings.playerName = name; settings.playerIntro = ($('start-intro').value || '').trim(); saveSettings();
+    game.start(undefined, { mode: 'player', name, intro: settings.playerIntro });
+  } else game.start(undefined, { mode: 'detective' });
+  render();
+}
+function alertText(t) { game.error = t; render(); game.error = null; }
 
 function readyToCall() {
   if (settings.provider === 'openrouter') return !!loadKey() && !!settings.model;
@@ -242,11 +354,54 @@ function readyToCall() {
 
 $('ask').onsubmit = e => {
   e.preventDefault();
+  const s = game.s;
   const v = $('ask-input').value.trim();
+  if (s && s.await && s.await.kind === 'last_words') { $('ask-input').value = ''; game.lastWords(v); return; }
+  if (game.isPlayer && game.canSpeak() && $('ask-mode').value === 'say') {
+    const claim = claimOpen ? readClaim() : null;
+    if (!v && !claim) return;
+    if (game.say(v, claim)) { $('ask-input').value = ''; claimOpen = false; render(); }
+    return;
+  }
   if (!v) return;
   $('ask-input').value = '';
   game.ask(v);
 };
+
+// 名乗り出の入力
+let claimOpen = false;
+$('ask-mode').onchange = () => render();
+$('claim-toggle').onclick = () => { claimOpen = !claimOpen; if (claimOpen) fillClaim(); render(); };
+$('claim-role').onchange = () => fillClaim(true);
+$('claim-add').onclick = () => addClaimRow();
+function fillClaim(roleChanged) {
+  const s = game.s;
+  const role = $('claim-role').value;
+  if (!roleChanged) $('claim-role').value = ['seer', 'medium', 'guard'].includes(s.roles[HUMAN]) ? s.roles[HUMAN] : 'villager';
+  const r = $('claim-role').value;
+  $('claim-rows').replaceChildren();
+  $('claim-add').hidden = !['seer', 'medium'].includes(r);
+  if (r === s.roles[HUMAN] && (r === 'seer' || r === 'medium')) s.knowledge[HUMAN][r].forEach(k => addClaimRow(k.target, k.wolf));
+  void role;
+}
+function addClaimRow(target, wolf) {
+  const s = game.s;
+  const row = el('div', 'row claimrow');
+  const t = selectOf(s.ids.filter(x => x !== HUMAN), { pre: target });
+  const w = el('select');
+  [['false', '人狼ではなかった'], ['true', '人狼だった']].forEach(([v, l]) => { const o = el('option', '', l); o.value = v; if (String(!!wolf) === v) o.selected = true; w.appendChild(o); });
+  const x = el('button', 'ghost', '×'); x.type = 'button'; x.onclick = () => row.remove();
+  row.append(t, w, x);
+  $('claim-rows').appendChild(row);
+}
+function readClaim() {
+  const role = $('claim-role').value;
+  const results = [...document.querySelectorAll('.claimrow')].map(r => {
+    const [t, w] = r.querySelectorAll('select');
+    return { target: t.value, wolf: w.value === 'true' };
+  });
+  return { role, results: ['seer', 'medium'].includes(role) ? results : [] };
+}
 
 function render() {
   const s = game.s;

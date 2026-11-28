@@ -24,8 +24,28 @@
   <footer>
     <div id="error" class="error" hidden></div>
     <div id="controls"></div>
+    <div id="claim-panel" class="claim-panel" hidden>
+      <div class="row">
+        <span class="note">皆の前で</span>
+        <select id="claim-role">
+          <option value="seer">占い師</option>
+          <option value="medium">霊媒師</option>
+          <option value="guard">狩人</option>
+          <option value="villager">村人</option>
+        </select>
+        <span class="note">だと名乗る。</span>
+        <button type="button" id="claim-add" class="ghost">結果を追加</button>
+      </div>
+      <div id="claim-rows"></div>
+      <p class="note">発言と一緒に記録されます。人狼・狂人は偽って名乗ることもできます。</p>
+    </div>
     <form id="ask">
+      <select id="ask-mode" hidden>
+        <option value="say">発言する</option>
+        <option value="gm">GMにこっそり質問</option>
+      </select>
       <input id="ask-input" type="text" maxlength="300" autocomplete="off">
+      <button type="button" id="claim-toggle" class="ghost" hidden>役職を名乗る…</button>
       <button type="submit">送る</button>
     </form>
   </footer>

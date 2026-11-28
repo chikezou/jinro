@@ -14,7 +14,7 @@ const OUT = process.env.SHOTS || '/tmp/shots';
   await p.screenshot({ path: OUT + '/0-start.png' });
   const idle = () => p.waitForFunction(() => !window.__game.busy);
   const click = async t => { await p.getByRole('button', { name: t }).first().click(); await idle(); await p.waitForTimeout(80); };
-  await click('事件を始める');
+  await click('探偵として観戦する');
   await p.screenshot({ path: OUT + '/1-prologue.png' });
   await click('初夜へ');
   await click('朝を迎える');
