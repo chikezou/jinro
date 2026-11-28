@@ -147,6 +147,14 @@ export class Game {
       && !s.claims.some(c => c.who === id && c.role === s.roles[id])
       && P.rivalsOf(s, id, s.roles[id]).length)
       .map(id => ({ id, counter: true, topic: `${P.rivalsOf(s, id, s.roles[id]).map(x => NAME[x]).join('と')}が${ROLES[s.roles[id]]}を名乗った。本物はあなた。名乗り出て反論する` }));
+    // 本物の占い師は1日目の2巡目まで（初夜の結果が人狼なら1巡目）、霊媒師は結果が出た日の1巡目に名乗り出させる
+    al.filter(id => !counters.some(c => c.id === id) && !s.claims.some(c => c.who === id && c.role === s.roles[id])).forEach(id => {
+      const r = s.roles[id];
+      const k = s.knowledge[id];
+      const seerDue = r === 'seer' && s.day >= 1 && (s.talks >= 2 || s.day >= 2 || k.seer.some(x => x.wolf));
+      const medDue = r === 'medium' && k.medium.length > 0;
+      if (seerDue || medDue) counters.push({ id, counter: true, due: true, topic: `${ROLES[r]}として名乗り出て、これまでの結果をすべて伝える。議論を前に進めるため、今が名乗る時` });
+    });
     const forced = [...counters, ...[...new Set([...reporters, ...this.pendingReports()])].filter(id => id !== HUMAN && !counters.some(c => c.id === id))
       .map(id => ({ id, report: true, topic: '皆から昨夜の結果を尋ねられた。名乗り出ている役職として、新しい結果を報告する' }))];
 
@@ -179,9 +187,10 @@ export class Game {
     if (s.talks === 1 && s.day === 1) topics.push('最初の一言。気になった人の具体的な言動を一つ挙げ、どう進めたいか提案する');
     if (s.talks === 1 && killed) topics.push(`${NAME[killed]}が襲われたことについて、なぜ狙われたと思うかを話す`);
     if (s.talks === 1 && exiledY) topics.push(`昨日${NAME[exiledY]}を追放した判断を振り返る`);
+    const narrowing = s.talks >= 3 ? '今日の投票先の候補を絞る。自分が今日投票したい人を一人はっきり挙げ、理由を言う' : '';
     return order.slice(0, n).map((id, i) => ({
       id,
-      topic: (lastH && lastH.text.includes(NAME[id]) && i === 0) ? `${NAME[HUMAN]}さんに名指しされたことに答える` : topics[i] || (named.has(id) ? '名指しされたことに答え、相手の言い分の弱いところを指摘する' : '直前までの発言に応じ、誰か一人への疑いか信頼を、具体的な根拠つきで述べる'),
+      topic: (lastH && lastH.text.includes(NAME[id]) && i === 0) ? `${NAME[HUMAN]}さんに名指しされたことに答える` : topics[i] || narrowing || (named.has(id) ? '名指しされたことに答える。同じ指摘の繰り返しは避け、話を前に進める' : '直前までの発言に応じ、誰か一人への疑いか信頼を、具体的な根拠つきで述べる'),
     }));
   }
 
@@ -287,7 +296,9 @@ export class Game {
       const due = fakeRole === 'seer' || (fakeRole === 'medium' && exiledY && !before.includes(exiledY));
       if (due && !fresh) problems.push(`あなたは${ROLES[fakeRole]}だと名乗っています。皆が新しい結果を待っています。${fakeRole === 'medium' ? `昨日追放された${NAME[exiledY]}さん` : 'まだ言っていない誰か'}の結果（偽りでよい）を claim.results に書き、台詞でも伝えてください`);
     }
-    if (opt.counter && !claim && !claimedBefore) problems.push(`偽者が${ROLES[role]}を名乗っています。本物のあなたが黙っていると、偽者の言い分が通ってしまいます。claim を書いて名乗り出て、結果を伝えてください`);
+    if (opt.counter && !claim && !claimedBefore) problems.push(P.rivalsOf(s, id, role).length
+      ? `偽者が${ROLES[role]}を名乗っています。本物のあなたが黙っていると、偽者の言い分が通ってしまいます。claim を書いて名乗り出て、結果を伝えてください`
+      : `偽者が出る前に、本物の${ROLES[role]}として名乗り出る時です。黙っていると結果が生かされず、議論も進みません。claim を書いて名乗り出て、結果を伝えてください`);
     // 占い・霊媒の結果に「根拠」を求めるのは筋違い（結果は推理ではなく能力で知った事実）
     if (/(占い|霊媒|占った)[^。！？]{0,20}(根拠|証拠|理由を説明)|(根拠|証拠)[^。！？]{0,12}(占い|霊媒)の?結果/.test(speech)) {
       problems.push('占い・霊媒の結果は能力で知った事実で、推理ではありません。結果に根拠や証拠を求めないでください。疑うなら「その人が本物の占い師（霊媒師）かどうか」を、名乗ったタイミングや同じ役職を名乗る人の有無、前後の食い違いから疑ってください');
@@ -315,7 +326,8 @@ export class Game {
       const claimedBefore = this.s.claims.some(c => c.who === id && c.role === r);
       const need = claimedBefore ? this.unreported(id) : ks;
       const add = need.filter(k => !speech.includes(NAME[k.target])).map(k => `${addressOf(id, k.target)}は${k.wolf ? '人狼でした' : '人狼ではありませんでした'}`).join('。');
-      const lead = v.problems.some(p => p.includes('偽者が')) && !claimedBefore ? `……黙っていられません。本物の${ROLES[r]}は私です。` : '';
+      const lead = v.problems.some(p => p.includes('偽者が')) && !claimedBefore
+        ? (P.rivalsOf(this.s, id, r).length ? `……黙っていられません。本物の${ROLES[r]}は私です。` : `……言います。私が${ROLES[r]}です。`) : '';
       speech = (speech + ' ' + lead + (add ? (r === 'seer' ? '占いの結果です。' : '霊媒の結果です。') + add + '。' : '')).trim();
       return { speech, gesture: v.gesture, claim: { role: r, results: ks.map(k => ({ target: k.target, wolf: k.wolf })) } };
     }

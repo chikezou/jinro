@@ -471,4 +471,33 @@ await test('台詞の検査：占い・霊媒の結果に根拠を求める発�
   ok.forEach(t => assert.ok(g.checkSpeech(vill, { speech: t }, {}).ok, t));
 });
 
+
+await test('名乗りたがらない占い師は1日目の2巡目までに、霊媒師は結果が出た日の1巡目に名乗り出る', async () => {
+  let medChecked = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const base = makeDummy(seed);
+    const shy = async meta => (meta.kind === 'speech' && ['seer', 'medium'].includes(meta.role) && !(meta.claimed || []).length)
+      ? { gesture: '', speech: '私はもう少し様子を見ます。', claim: null, memo: '' } : base(meta);
+    const ai = new AI({ provider: 'dummy' }, { dummy: shy });
+    const g = new Game(ai, { storage: null, rng: E.makeRng(seed) });
+    g.start(seed);
+    const s = g.s;
+    const seer = s.ids.find(x => s.roles[x] === 'seer');
+    const med = s.ids.find(x => s.roles[x] === 'medium');
+    await g.night0(); await g.morning(); await g.talk();
+    const wolfFirst = s.knowledge[seer].seer.some(x => x.wolf);
+    if (wolfFirst) assert.ok(s.claims.some(c => c.who === seer), `seed ${seed}: 人狼を見つけた占い師が1巡目で名乗らない`);
+    await g.talk();
+    assert.ok(s.claims.some(c => c.who === seer && c.role === 'seer'), `seed ${seed}: 占い師が1日目の2巡目までに名乗らない`);
+    await g.vote(); if (s.phase === 'revote') await g.vote();
+    if (s.phase !== 'night') continue;
+    await g.night(); await g.morning();
+    if (s.phase !== 'day' || s.status[med].state !== 'alive' || !s.knowledge[med].medium.length) continue;
+    await g.talk();
+    assert.ok(s.claims.some(c => c.who === med && c.role === 'medium'), `seed ${seed}: 霊媒師が結果の出た日の1巡目に名乗らない`);
+    medChecked++;
+  }
+  assert.ok(medChecked > 5);
+});
+
 console.log(`\n${passed} passed`);
