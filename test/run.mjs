@@ -555,4 +555,19 @@ await test('種明かしのあいさつ：AI が作った台詞を使い、抜�
   }
 });
 
+
+await test('表情：発言には必ず7種類のどれかが付き、仕草からも推測できる。全員の似顔絵が描ける', async () => {
+  const { FACES, faceFromGesture, portraitSVG } = await import('../js/portraits.js');
+  const { g } = await playHuman(4);
+  g.s.log.filter(e => e.type === 'speech' && e.face).forEach(e => assert.ok(FACES.includes(e.face), e.face));
+  assert.ok(g.s.log.filter(e => e.type === 'speech' && e.tag !== 'プロローグ' && e.who !== HUMAN).every(e => FACES.includes(e.face)));
+  assert.equal(faceFromGesture('腕を組んで'), 'thinking');
+  assert.equal(faceFromGesture('目を見開いて'), 'surprised');
+  assert.equal(faceFromGesture('静かに'), 'normal');
+  [...PLAYERS.map(p => p.id), 'hayakawa', 'gm', 'you'].forEach(id => FACES.forEach(f => {
+    const svg = portraitSVG(id, f, { label: 'ケン' });
+    assert.ok(svg.startsWith('<svg') && svg.endsWith('</svg>') && !svg.includes('undefined') && !svg.includes('NaN'), `${id} ${f}`);
+  }));
+});
+
 console.log(`\n${passed} passed`);

@@ -3,6 +3,16 @@ import { Game } from './game.js';
 import { makeDummy } from './dummy.js';
 import { NAME, ROLES, PLAYERS, pointsFor, HUMAN } from './data.js';
 import * as E from './engine.js';
+import { portraitURL, portraitDataURL } from './portraits.js';
+
+// 顔の画像（用意された画像があればそれ、なければ似顔絵）
+const avCache = new Map();
+function avatar(id, face = 'normal') {
+  const key = id + ':' + face + ':' + (id === HUMAN ? NAME[HUMAN] : '');
+  if (!avCache.has(key)) avCache.set(key, portraitURL(id, face) || portraitDataURL(id, face, { label: NAME[id] }));
+  return avCache.get(key);
+}
+function avImg(id, face, cls = 'av') { const i = el('img', cls); i.src = avatar(id, face); i.alt = ''; i.width = 48; i.height = 48; return i; }
 
 const $ = id => document.getElementById(id);
 const SETTINGS_KEY = 'jinro.settings.v1';
@@ -61,11 +71,16 @@ function renderStory() {
     if (e.type === 'system') frag.appendChild(el('div', 'hd', e.text));
     else if (e.type === 'narration') frag.appendChild(el('p', 'nar', e.text));
     else if (e.type === 'speech' || e.type === 'gm') {
-      const p = el('p', 'line' + (e.type === 'gm' ? ' gm' : '') + (e.who === HUMAN ? ' me' : ''));
-      if (e.gesture) p.appendChild(el('span', 'ges', `${NAME[e.who]}は${e.gesture}`));
-      p.appendChild(el('span', 'who', e.type === 'gm' ? 'GM' : NAME[e.who] || e.who));
-      p.appendChild(document.createTextNode(`「${e.text}」`));
-      frag.appendChild(p);
+      // 吹き出し：左に顔、右に名前と台詞（プレイヤーは右寄せ）
+      const who = e.type === 'gm' ? 'gm' : e.who;
+      const m = el('div', 'msg' + (who === 'gm' ? ' gm' : '') + (who === HUMAN ? ' me' : ''));
+      m.appendChild(avImg(who, e.face || 'normal'));
+      const b = el('div', 'bub');
+      const nm = el('div', 'nm', NAME[who] || who);
+      if (e.gesture) nm.appendChild(el('span', 'ges', e.gesture));
+      b.append(nm, el('div', 'tx', e.text));
+      m.appendChild(b);
+      frag.appendChild(m);
     } else if (e.type === 'claim') {
       const fmt = list => (list || []).map(r => `${NAME[r.target]}は${r.wolf ? '人狼だった' : '人狼ではなかった'}`).join('、');
       if (e.report) {
@@ -143,7 +158,9 @@ function renderBoard() {
   parts.push(sec('参加者', [ul(s.ids.map(id => {
     const st = s.status[id];
     const tag = st.state === 'alive' ? '生存' : st.state === 'exiled' ? `${st.day}日目 追放` : `${st.day}日目 死亡`;
-    return li(NAME[id] + (id === HUMAN ? '（あなた）' : ''), tag, st.state === 'alive' ? '' : 'dead', st.state === 'alive' ? '' : 'bad');
+    const row = li(NAME[id] + (id === HUMAN ? '（あなた）' : ''), tag, st.state === 'alive' ? '' : 'dead', st.state === 'alive' ? '' : 'bad');
+    row.prepend(avImg(id, 'normal', 'av mini' + (st.state === 'alive' ? '' : ' gone')));
+    return row;
   })), el('p', 'note', `プロローグで死亡：${NAME[s.leaver || 'hayakawa']}`)]));
 
   parts.push(sec('名乗り出', s.claims.length ? [ul(s.claims.map(c => {

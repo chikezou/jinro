@@ -64,6 +64,12 @@
 - 進行役をAIにすると1巡ごとに1回増える（平均 約108回）。初期値は「コードが決める」。
 - 作り直しが起きるとその分増える（本物のAIでの割合はまだ未測定）。
 
+## 似顔絵と表情
+
+- `js/portraits.js` が外見の設定から暫定の似顔絵（SVG）を描く。表情は normal / smile / angry / sad / surprised / thinking / worried の7種類。
+- 発言の返事で AI が表情（face）を選ぶ。返さなかったときは仕草の文から推測し、それもなければ normal。
+- 画像に差し替えるとき：`assets/chars/<人物id>/<表情>.webp` に置き、`js/portraits.js` の `PORTRAIT_FILES` に登録する（例：`kuroda: { normal: 'assets/chars/kuroda/normal.webp', smile: '...' }`）。登録のない表情は normal の画像、それもなければ似顔絵になる。
+
 ## テスト
 
 ```sh

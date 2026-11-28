@@ -3,6 +3,7 @@ import { NAME, ROLES, BANNED, BANNED_RE, PLAYERS, byId, addressOf, HUMAN, setHum
 import * as E from './engine.js';
 import * as P from './prompts.js';
 import * as S from './script.js';
+import { FACES, faceFromGesture } from './portraits.js';
 
 const SAVE = 'jinro.save.v1';
 const SUFFIX = ['さん', '君', 'くん', '様', 'ちゃん'];
@@ -224,7 +225,7 @@ export class Game {
     if (!v.ok) v = this.autoFix(id, obj, v);
     if (!v.speech) return;
     if (obj && typeof obj.memo === 'string') s.memos[id] = obj.memo.slice(0, 400);
-    const entries = [{ type: 'speech', who: id, text: v.speech, gesture: v.gesture || '' }];
+    const entries = [{ type: 'speech', who: id, text: v.speech, gesture: v.gesture || '', face: v.face || 'normal' }];
     if (v.claim) {
       const prior = s.claims.filter(c => c.who === id && c.role === v.claim.role);
       const known = prior.flatMap(c => c.results || []).map(r => r.target);
@@ -314,7 +315,8 @@ export class Game {
     if (role === 'wolf' && /私は人狼|俺は人狼|僕は人狼|私が人狼|俺が人狼|僕が人狼/.test(speech)) problems.push('人狼だと自白しないでください');
     problems.splice(0, problems.length, ...new Set(problems));
     if (speech.length > 220) speech = speech.slice(0, 220) + '…';
-    return { ok: problems.length === 0, problems, speech, gesture, claim };
+    const face = FACES.includes(obj.face) ? obj.face : faceFromGesture(gesture);
+    return { ok: problems.length === 0, problems, speech, gesture, claim, face };
   }
 
   // 作り直しても直らなかった場合の後始末
@@ -337,9 +339,9 @@ export class Game {
       const lead = v.problems.some(p => p.includes('偽者が')) && !claimedBefore
         ? (P.rivalsOf(this.s, id, r).length ? `……黙っていられません。本物の${ROLES[r]}は私です。` : `……言います。私が${ROLES[r]}です。`) : '';
       speech = (speech + ' ' + lead + (add ? (r === 'seer' ? '占いの結果です。' : '霊媒の結果です。') + add + '。' : '')).trim();
-      return { speech, gesture: v.gesture, claim: { role: r, results: ks.map(k => ({ target: k.target, wolf: k.wolf })) } };
+      return { speech, gesture: v.gesture, face: v.face, claim: { role: r, results: ks.map(k => ({ target: k.target, wolf: k.wolf })) } };
     }
-    return { speech, gesture: v.gesture, claim: v.claim };
+    return { speech, gesture: v.gesture, face: v.face, claim: v.claim };
   }
 
   // 投票（決選投票を含む）
@@ -521,7 +523,7 @@ export class Game {
         const actors = P.greetingActors(s);
         const o = await this.ai.json('greetings', P.greetingMessages(s), { kind: 'greetings', actors, state: s });
         greet = (o && Array.isArray(o.lines) ? o.lines : []).filter(l => l && l.text)
-          .map(l => ({ who: resolveSpeaker(l.who || l.name, s), text: String(l.text).replace(/^[^「」]{1,8}「/, '').replace(/」$/, '').slice(0, 160) }))
+          .map(l => ({ who: resolveSpeaker(l.who || l.name, s), face: FACES.includes(l.face) ? l.face : 'smile', text: String(l.text).replace(/^[^「」]{1,8}「/, '').replace(/」$/, '').slice(0, 160) }))
           .filter(l => actors.includes(l.who));
       } catch (e) { greet = null; }
       this.push(this.isPlayer ? S.revealLinesPlayer(s, this.firstTime !== false, greet) : S.revealLines(this.firstTime !== false, greet), '種明かし');
@@ -545,7 +547,8 @@ export class Game {
           .map(l => {
             const who = resolveSpeaker(l.who || l.name || l.speaker, s);
             const text = String(l.text).replace(/^[^「」]{1,8}「/, '').replace(/」$/, '');
-            return who === 'gm' ? { type: 'gm', text } : { type: 'speech', who, text };
+            const face = FACES.includes(l.face) ? l.face : 'smile';
+            return who === 'gm' ? { type: 'gm', text, face } : { type: 'speech', who, text, face };
           });
         this.push(lines.length ? lines : [{ type: 'gm', text: '……少々、言葉に詰まってしまいましたな。もう一度お尋ねいただけますか。' }], '感想戦');
       } else {

@@ -6,7 +6,7 @@ import { NAME, PLAYERS, EXTRAS, ROLES, HUMAN, addressOf } from './data.js';
 // e: {type:'gm'|'speech'|'narration', who?, text}
 const g = text => ({ type: 'gm', text });
 const n = text => ({ type: 'narration', text });
-const sp = (who, text) => ({ type: 'speech', who, text });
+const sp = (who, text, face) => (face ? { type: 'speech', who, text, face } : { type: 'speech', who, text });
 
 export const PROLOGUE = [
   n('山奥の洋館。暖炉の火がはぜる広間に、十人の男女が集められている。重い扉が開き、燕尾服の老紳士が静かに入ってきた。'),
@@ -14,7 +14,7 @@ export const PROLOGUE = [
   g('皆様の中に、人の姿をした人狼が二体、紛れております。人狼は夜ごとに一人を襲います。皆様は昼に話し合い、投票で一人に館から出ていっていただく。人狼をすべて追い出せば皆様の勝ち、人狼の数が人間に並べば人狼の勝ちでございます。'),
   g('ほかに、占い師、霊媒師、狩人、そして人狼の勝利を願う狂人がおります。役職は今夜、お一人ずつにお伝えいたします。なお、この館から出ることは、お勧めいたしません。'),
   sp('todo', '冗談じゃない。……まあいい、まずは顔と名前だ。俺は藤堂、建設会社をやっている。こっちは娘のユイだ。'),
-  sp('yui', 'ユイです。高校生。……お父さん、勝手に紹介しないで。'),
+  sp('yui', 'ユイです。高校生。……お父さん、勝手に紹介しないで。', 'angry'),
   sp('kuroda', '黒田です。税理士をしています。状況が理解できませんが、冷静にいきましょう。'),
   sp('misaki', 'ミサキです。カフェで働いてます。えっと……よろしくお願いします。'),
   sp('ren', 'レンです。中古車を売ってます。こういうときこそ、仲良くやれたらいいよね。'),
@@ -24,23 +24,23 @@ export const PROLOGUE = [
   sp('ishida', '石田と申します。もう引退しましたが、役所に勤めておりました。皆さん、どうか落ち着いて。'),
   sp('hayakawa', 'ハヤカワ。カメラマン。……で、あんたらこんな茶番に付き合う気？　俺は帰るわ。'),
   g('ハヤカワ様。お勧めはいたしません、と申し上げましたが。'),
-  sp('hayakawa', '知るか。じゃあな。'),
+  sp('hayakawa', '知るか。じゃあな。', 'angry'),
   n('ハヤカワは振り返りもせず玄関の扉を押し開け、夜の庭へ出ていった。扉が閉まる重い音が広間に響く。'),
   sp('ren', '本当に出ていっちゃったね。度胸あるなあ。'),
   sp('yuto', 'ある意味では合理的ですよね。付き合う義務はないわけですから。'),
-  sp('misaki', '外、真っ暗だったよね……大丈夫かな。'),
+  sp('misaki', '外、真っ暗だったよね……大丈夫かな。', 'worried'),
   n('しばらくして、外から短い物音がした。それきり、何も聞こえない。'),
   sp('todo', '……おかしいな。見てくる。レン君、アヤさん、一緒に来てくれ。'),
   n('三人が玄関の外へ出ると、門の近くの石畳に、ハヤカワがうつ伏せに倒れていた。'),
   sp('aya', 'ハヤカワさん！　聞こえますか、ハヤカワさん！'),
   n('アヤが膝をつき、首筋に指を当て、口元に顔を寄せる。長い沈黙のあと、彼女はゆっくりと首を横に振った。'),
-  sp('aya', '……脈も、呼吸もありません。外傷は見当たらないのに……。'),
-  sp('ren', 'うそでしょ……ついさっきまで、そこで話してたじゃない。'),
-  sp('todo', 'くそっ……！　なんなんだ、これは。'),
+  sp('aya', '……脈も、呼吸もありません。外傷は見当たらないのに……。', 'sad'),
+  sp('ren', 'うそでしょ……ついさっきまで、そこで話してたじゃない。', 'surprised'),
+  sp('todo', 'くそっ……！　なんなんだ、これは。', 'angry'),
   n('三人が戻ると、広間に残っていた者たちは、その顔色だけで何が起きたかを悟った。'),
-  sp('ishida', 'なんということだ……。'),
-  sp('tachibana', '本当に、命が懸かっている、ということですね。'),
-  sp('yui', 'お父さん……。'),
+  sp('ishida', 'なんということだ……。', 'sad'),
+  sp('tachibana', '本当に、命が懸かっている、ということですね。', 'thinking'),
+  sp('yui', 'お父さん……。', 'worried'),
   sp('todo', '大丈夫だ、ユイ。俺がついてる。'),
   g('ご理解いただけたようで何よりです。では今夜、皆様お一人ずつに役職をお伝えいたします。どうぞ、良い夜を。'),
 ];
@@ -132,8 +132,8 @@ export function revealLines(firstTime = true, greet = null) {
     ishida: 'いやはや、門の前で倒れる練習、ハヤカワさんは三回もやり直したんですよ。',
   };
   const said = new Set();
-  (greet || []).forEach(x => { if (hello[x.who] && !said.has(x.who)) { said.add(x.who); L.push(sp(x.who, x.text)); } });
-  Object.entries(hello).forEach(([id, t]) => { if (!said.has(id)) L.push(sp(id, t)); });
+  (greet || []).forEach(x => { if (hello[x.who] && !said.has(x.who)) { said.add(x.who); L.push({ ...sp(x.who, x.text), face: x.face || 'smile' }); } });
+  Object.entries(hello).forEach(([id, t]) => { if (!said.has(id)) L.push({ ...sp(id, t), face: 'smile' }); });
   L.push(g('では感想戦といたしましょう。探偵様、誰に何をお尋ねになっても構いません。何なりとお尋ねください。'));
   return L;
 }
@@ -211,12 +211,12 @@ export function prologueFor(s) {
   L.push(n(`三人が玄関の外へ出ると、門の近くの石畳に、${NAME[lv]}がうつ伏せに倒れていた。`));
   L.push(sp('aya', `${addressOf('aya', lv)}！　聞こえますか、${addressOf('aya', lv)}！`));
   L.push(n('アヤが膝をつき、首筋に指を当て、口元に顔を寄せる。長い沈黙のあと、彼女はゆっくりと首を横に振った。'));
-  L.push(sp('aya', '……脈も、呼吸もありません。外傷は見当たらないのに……。'));
+  L.push(sp('aya', '……脈も、呼吸もありません。外傷は見当たらないのに……。', 'sad'));
   L.push(sp(buddy, SHOCK[buddy]));
-  L.push(sp('todo', 'くそっ……！　なんなんだ、これは。'));
+  L.push(sp('todo', 'くそっ……！　なんなんだ、これは。', 'angry'));
   L.push(n('三人が戻ると、広間に残っていた者たちは、その顔色だけで何が起きたかを悟った。'));
   pick(['ishida', 'tachibana', 'misaki', 'yuto', 'kuroda', 'ren'], 2, [buddy]).forEach(id => L.push(sp(id, AFTER[id])));
-  L.push(sp('yui', 'お父さん……。'));
+  L.push(sp('yui', 'お父さん……。', 'worried'));
   L.push(sp('todo', '大丈夫だ、ユイ。俺がついてる。'));
   L.push(PROLOGUE[PROLOGUE.length - 1]);
   return L;
@@ -272,8 +272,8 @@ export function revealLinesPlayer(s, firstTime = true, greet = null) {
   const order = [lv, ...s.ids.filter(id => id !== HUMAN)];
   const fixed = id => (id === lv ? FALLEN[id] : HELLO[id]);
   const said = new Set();
-  (greet || []).forEach(x => { if (order.includes(x.who) && !said.has(x.who)) { said.add(x.who); L.push(sp(x.who, x.text)); } });
-  order.forEach(id => { if (!said.has(id)) L.push(sp(id, fixed(id))); });
+  (greet || []).forEach(x => { if (order.includes(x.who) && !said.has(x.who)) { said.add(x.who); L.push({ ...sp(x.who, x.text), face: x.face || 'smile' }); } });
+  order.forEach(id => { if (!said.has(id)) L.push({ ...sp(id, fixed(id)), face: 'smile' }); });
   L.push(g(`では感想戦といたしましょう。${NAME[HUMAN]}様、誰に何をお尋ねになっても構いません。`));
   return L;
 }

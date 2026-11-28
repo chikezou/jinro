@@ -80,7 +80,7 @@ export function makeDummy(seed = 7, { errorRate = 0.15 } = {}) {
       const t = pick(others);
       let speech = OPEN[id](addressOf(id, t));
       if (attempt === 0 && chance(errorRate)) speech = speech.replace(addressOf(id, t), NAME[t] + (id === 'todo' ? 'さん' : '君'));
-      return { gesture: pick(GEST), speech, claim: null, memo: `${NAME[t]}が気になる。` };
+      return { gesture: pick(GEST), face: pick(['normal', 'thinking', 'angry', 'worried', 'smile', 'surprised', 'sad']), speech, claim: null, memo: `${NAME[t]}が気になる。` };
     }
 
     if (kind === 'vote') {

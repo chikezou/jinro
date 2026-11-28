@@ -204,6 +204,7 @@ ${s.memos[id] || '（まだない）'}
 返答は次の JSON だけ。説明や前置きは書かない。
 {
   "gesture": "発言の前の表情・仕草（短く。外から見えることだけ。心の声は書かない。なければ空文字）",
+  "face": "顔の表情を1つ：normal（ふつう）/ smile（笑顔）/ angry（怒り）/ sad（悲しみ）/ surprised（驚き）/ thinking（考え中）/ worried（不安）",
   "speech": "台詞の中身だけ（かぎかっこや名前は付けない。1〜3文、120字まで）",
   "claim": null または {"role": "seer|medium|guard|villager", "results": [{"target": "人物id", "wolf": true/false}]},
   "memo": "自分用メモの更新版（知っていること・疑い・次の方針。200字まで）"
@@ -429,7 +430,7 @@ ${roleCards(s)}
 ${cast}
 
 who には人物id（半角英字：${[...PLAYERS.map(p => p.id), ...(s.human ? [] : ['hayakawa']), 'gm'].join('、')}）を書く。日本語の名前は書かない。text には台詞の中身だけを書き、名前やかぎかっこは付けない。
-返答は JSON だけ：{"lines": [{"who": "人物id", "text": "台詞"}]}（1〜4行）`;
+返答は JSON だけ：{"lines": [{"who": "人物id", "text": "台詞", "face": "smile など表情（normal/smile/angry/sad/surprised/thinking/worried）"}]}（1〜4行）`;
   const user = `【公開情報（ゲーム中に皆が見ていたこと）】
 ${publicFacts(s)}
 
@@ -469,7 +470,7 @@ ${det}
 出演者：
 ${cast}
 
-返答は JSON だけ：{"lines": [{"who": "人物id", "text": "台詞"}]}。who は人物id（半角英字）。順番は ${actors.join('、')}。全員分を書く。text に名前やかぎかっこは付けない。`;
+返答は JSON だけ：{"lines": [{"who": "人物id", "text": "台詞", "face": "表情（normal/smile/angry/sad/surprised/thinking/worried。多くは smile）"}]}。who は人物id（半角英字）。順番は ${actors.join('、')}。全員分を書く。text に名前やかぎかっこは付けない。`;
   const user = `【公開情報】
 ${publicFacts(s)}`;
   return [{ role: 'system', content: system }, { role: 'user', content: user }];
