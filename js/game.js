@@ -123,7 +123,7 @@ export class Game {
       s.named = false;
       for (const sp of plan) {
         if (s.status[sp.id]?.state !== 'alive' || sp.id === HUMAN) continue;
-        await this.speak(sp.id, { topic: sp.topic, mode: 'discussion', counter: sp.counter, report: sp.report }, tag);
+        await this.speak(sp.id, { topic: sp.topic, mode: 'discussion', counter: sp.counter, report: sp.report, fake: sp.fake }, tag);
         // 人間が名指しされたら巡を止めて、返事を待つ
         const last = s.log[s.log.length - 1];
         if (this.humanAlive() && last && last.type === 'speech' && last.who !== HUMAN && last.text.includes(NAME[HUMAN])) { s.named = true; break; }
@@ -166,6 +166,15 @@ export class Game {
       const medDue = r === 'medium' && k.medium.length > 0;
       if (seerDue || medDue) counters.push({ id, counter: true, due: true, topic: `${ROLES[r]}として名乗り出て、これまでの結果をすべて伝える。議論を前に進めるため、今が名乗る時` });
     });
+    // 人狼側の作戦：本物（または誰か）が名乗り出たら、担当が対抗して偽って名乗る
+    const plan = s.secret && s.secret.plan;
+    if (plan) for (const [role, key] of [['seer', 'seerFaker'], ['medium', 'mediumFaker']]) {
+      const f = plan[key];
+      if (!f || f === HUMAN || !al.includes(f) || counters.some(c => c.id === f)) continue;
+      if (s.claims.some(c => c.who === f && c.role === role)) continue;
+      if (!s.claims.some(c => c.who !== f && c.role === role)) continue;
+      counters.push({ id: f, fake: role, topic: `${ROLES[role]}を名乗った人がいる。あなたも${ROLES[role]}だと名乗り出て対抗する（作戦どおり）` });
+    }
     const forced = [...counters, ...[...new Set([...reporters, ...this.pendingReports()])].filter(id => id !== HUMAN && !counters.some(c => c.id === id))
       .map(id => ({ id, report: true, topic: '皆から昨夜の結果を尋ねられた。名乗り出ている役職として、新しい結果を報告する' }))];
 
@@ -322,6 +331,9 @@ export class Game {
       const due = fakeRole === 'seer' || (fakeRole === 'medium' && exiledY && !before.includes(exiledY));
       if (due && !fresh) problems.push(`あなたは${ROLES[fakeRole]}だと名乗っています。皆が新しい結果を待っています。${fakeRole === 'medium' ? `昨日追放された${NAME[exiledY]}さん` : 'まだ言っていない誰か'}の結果（偽りでよい）を claim.results に書き、台詞でも伝えてください`);
     }
+    if (opt.fake && !(claim && claim.role === opt.fake) && !s.claims.some(c => c.who === id && c.role === opt.fake)) {
+      problems.push(`作戦どおり、あなたも${ROLES[opt.fake]}だと名乗り出て対抗してください（偽り）。claim に role: "${opt.fake}" と、偽の結果を書いてください`);
+    }
     if (opt.counter && !claim && !claimedBefore) problems.push(P.rivalsOf(s, id, role).length
       ? `偽者が${ROLES[role]}を名乗っています。本物のあなたが黙っていると、偽者の言い分が通ってしまいます。claim を書いて名乗り出て、結果を伝えてください`
       : `偽者が出る前に、本物の${ROLES[role]}として名乗り出る時です。黙っていると結果が生かされず、議論も進みません。claim を書いて名乗り出て、結果を伝えてください`);
@@ -347,6 +359,19 @@ export class Game {
     E.idsOf(this.s).filter(x => x !== id).forEach(x => SUFFIX.forEach(suf => { speech = speech.split(NAME[x] + suf).join(addressOf(id, x)); }));
     const illegal = v.problems.some(p => p.includes('名乗れません') || p.includes('偽れません') || p.includes('自白') || p.includes('能力の結果') || p.includes('前に言った結果と矛盾') || p.includes('結果に根拠や証拠を求めない') || p.includes('人狼と狂人は、お互いが誰か知りません'));
     if (illegal) return { speech: '', claim: null }; // ルール違反の発言は採用しない
+    // 作戦どおりの対抗をしなかった：コードが偽って名乗らせる（無難な「人狼ではなかった」）
+    if (v.problems.some(p => p.includes('作戦どおり'))) {
+      const s = this.s;
+      const role = v.problems.some(p => p.includes(ROLES.medium + 'だと名乗り出て対抗')) ? 'medium' : 'seer';
+      const real = s.claims.filter(c => c.who !== id && c.role === role).map(c => c.who);
+      let target = '';
+      if (role === 'seer') {
+        const c = E.alive(s).filter(x => x !== id && !real.includes(x));
+        target = c.length ? c[this.rng(c.length)] : '';
+      } else target = E.idsOf(s).find(x => s.status[x].state === 'exiled' && s.status[x].day === s.day - 1) || '';
+      const res = target ? `${role === 'seer' ? '占った' : '昨日追放された'}${addressOf(id, target)}は、人狼ではありませんでした。` : '';
+      return { speech: (speech + ` ……待ってください。私も${ROLES[role]}です。` + res).trim(), gesture: v.gesture, face: 'surprised', claim: { role, results: target ? [{ target, wolf: false }] : [] } };
+    }
     const missing = v.problems.some(p => p.includes('まだ言っていない結果') || p.includes('偽者が'));
     if (missing) {
       // 本物の結果は言いそびれさせない：コードが結果を付け足す

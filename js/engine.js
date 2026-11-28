@@ -51,6 +51,7 @@ export function newGame(seed, opt = {}) {
     ids = [...IDS.filter(x => x !== leaver), HUMAN];
   }
   const roles = deal(rng, ids);
+  const plan = fakePlan(rng, ids, roles);
   const knowledge = {};
   ids.forEach(id => {
     knowledge[id] = { seer: [], medium: [], guard: [] };
@@ -71,7 +72,7 @@ export function newGame(seed, opt = {}) {
     votes: [],        // 公開された投票（棄権を含む）
     knowledge,        // 本人だけの知識（コードが保存して毎回渡す）
     memos: Object.fromEntries(ids.map(id => [id, ''])),
-    secret: { nights: [], voteReasons: [] }, // 感想戦まで誰にも見せない
+    secret: { nights: [], voteReasons: [], plan }, // 感想戦まで誰にも見せない
     quietDays: 0,
     talks: 0,
     runoff: [],
@@ -79,6 +80,24 @@ export function newGame(seed, opt = {}) {
     nominations: [],
     usage: { calls: 0, byKind: {}, promptTokens: 0, completionTokens: 0, cost: 0, retries: 0 },
   };
+}
+
+// 人狼側の作戦（ゲーム開始時にくじで決める。AI の人物だけが担当する）
+// 占い師：狂人が偽る 55%／人狼の1人が偽る 25%／偽らない 20%。霊媒師：30% で偽る（占い師の担当とは別の人）
+export function fakePlan(rng, ids, roles) {
+  const ai = ids.filter(id => id !== HUMAN);
+  const mad = ai.filter(id => roles[id] === 'madman');
+  const wolves = ai.filter(id => roles[id] === 'wolf');
+  const r = rng(100);
+  let seerFaker = '';
+  if (r < 55 && mad.length) seerFaker = mad[0];
+  else if (r < 80 && wolves.length) seerFaker = wolves[rng(wolves.length)];
+  let mediumFaker = '';
+  if (rng(100) < 30) {
+    const c = [...mad, ...wolves].filter(id => id !== seerFaker);
+    if (c.length) mediumFaker = c[rng(c.length)];
+  }
+  return { seerFaker, mediumFaker };
 }
 
 export const idsOf = s => s.ids || IDS;

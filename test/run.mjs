@@ -600,4 +600,35 @@ await test('ルールの誤解：人狼と狂人が互いを知っている前�
   assert.ok(P.speechMessages(s, 'aya', { topic: 'x' })[0].content.includes(RULE_POINTS));
 });
 
+
+await test('人狼側の作戦：くじの割合どおりで、担当は本物の占い師が名乗った次の巡で対抗する', async () => {
+  const cnt = { mad: 0, wolf: 0, none: 0, med: 0 };
+  for (let seed = 1; seed <= 1000; seed++) {
+    const s = E.newGame(seed);
+    const p = s.secret.plan;
+    cnt[!p.seerFaker ? 'none' : s.roles[p.seerFaker] === 'madman' ? 'mad' : 'wolf']++;
+    if (p.mediumFaker) { cnt.med++; assert.notEqual(p.mediumFaker, p.seerFaker); assert.ok(['wolf', 'madman'].includes(s.roles[p.mediumFaker])); }
+  }
+  console.log('      くじ（1000回）', cnt);
+  assert.ok(cnt.mad > 480 && cnt.mad < 620 && cnt.wolf > 190 && cnt.wolf < 310 && cnt.none > 140 && cnt.none < 260);
+  // 名乗りたがらない担当でも、対抗する
+  let checked = 0;
+  for (let seed = 1; seed <= 80; seed++) {
+    const base = makeDummy(seed);
+    const shy = async meta => (meta.kind === 'speech' && ['wolf', 'madman'].includes(meta.role)) ? { speech: '様子を見ます。', claim: null, memo: '' } : base(meta);
+    const ai = new AI({ provider: 'dummy' }, { dummy: shy });
+    const g = new Game(ai, { storage: null, rng: E.makeRng(seed) });
+    g.start(seed);
+    const s = g.s, f = s.secret.plan.seerFaker;
+    if (!f) continue;
+    await g.night0(); await g.morning();
+    for (let i = 0; i < 4 && s.phase === 'day'; i++) await g.talk();
+    const realDay = s.claims.find(c => s.roles[c.who] === 'seer');
+    if (!realDay) continue;
+    assert.ok(s.claims.some(c => c.who === f && c.role === 'seer'), `seed ${seed}: 担当が対抗しない`);
+    checked++;
+  }
+  assert.ok(checked > 30);
+});
+
 console.log(`\n${passed} passed`);
