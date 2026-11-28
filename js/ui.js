@@ -99,7 +99,7 @@ function renderStory() {
 
 function busyText() {
   const last = game.calls[game.calls.length - 1];
-  const k = { speech: '誰かが口を開こうとしている…', vote: '全員が紙に名前を書いている…', night_wolves: '夜が更けていく…', night_seer: '夜が更けていく…', night_guard: '夜が更けていく…', gm: 'GMが考えている…', summary: 'GMが事件を振り返っている…', aftertalk: '出演者が話し出す…', director: '…' };
+  const k = { speech: '誰かが口を開こうとしている…', vote: '全員が紙に名前を書いている…', night_wolves: '夜が更けていく…', night_seer: '夜が更けていく…', night_guard: '夜が更けていく…', gm: 'GMが考えている…', summary: 'GMが事件を振り返っている…', greetings: '出演者が戻ってくる…', aftertalk: '出演者が話し出す…', director: '…' };
   return (last && k[last.kind]) || '…';
 }
 
@@ -171,7 +171,7 @@ function renderBoard() {
   if (settings.showSecrets) parts.push(secretSection(s));
   b.replaceChildren(...parts);
 }
-const KIND = { speech: '発言', vote: '投票', director: '進行役', night_wolves: '人狼', night_seer: '占い', night_guard: '護衛', gm: 'GM', summary: '総括', aftertalk: '感想戦' };
+const KIND = { speech: '発言', vote: '投票', director: '進行役', night_wolves: '人狼', night_seer: '占い', night_guard: '護衛', gm: 'GM', summary: '総括', greetings: 'あいさつ', aftertalk: '感想戦' };
 
 // 参加モード：自分だけが知っていること
 function mySection(s) {

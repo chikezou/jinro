@@ -515,7 +515,16 @@ export class Game {
         this.push(o.lines.slice(0, 8).map(t => ({ type: 'gm', text: String(t).replace(/^GM[「:：]?|」$/g, '') })), 'GMの総括');
       }
       this.header('種明かし');
-      this.push(this.isPlayer ? S.revealLinesPlayer(s, this.firstTime !== false) : S.revealLines(this.firstTime !== false), '種明かし');
+      // 出演者のあいさつは AI に作らせる（失敗したら固定の台詞）
+      let greet = null;
+      try {
+        const actors = P.greetingActors(s);
+        const o = await this.ai.json('greetings', P.greetingMessages(s), { kind: 'greetings', actors, state: s });
+        greet = (o && Array.isArray(o.lines) ? o.lines : []).filter(l => l && l.text)
+          .map(l => ({ who: resolveSpeaker(l.who || l.name, s), text: String(l.text).replace(/^[^「」]{1,8}「/, '').replace(/」$/, '').slice(0, 160) }))
+          .filter(l => actors.includes(l.who));
+      } catch (e) { greet = null; }
+      this.push(this.isPlayer ? S.revealLinesPlayer(s, this.firstTime !== false, greet) : S.revealLines(this.firstTime !== false, greet), '種明かし');
       s.revealed = true;
       this.header('感想戦');
     });

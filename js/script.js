@@ -106,7 +106,8 @@ export function endingLines(s, det) {
   ];
 }
 
-export function revealLines(firstTime = true) {
+// greet: [{who, text}]（AI が作ったあいさつ）。渡されなければ固定の台詞を使う
+export function revealLines(firstTime = true, greet = null) {
   const L = [
     n('GMがぱん、と手を叩いた。広間の照明が一斉に明るくなる。奥の扉が開き、館を去ったはずの人々が、笑顔で次々と戻ってきた。門の前で倒れていたハヤカワも、頭をかきながらその中にいる。'),
   ];
@@ -130,7 +131,9 @@ export function revealLines(firstTime = true) {
     tachibana: '弁護士役、ちゃんと賢そうに見えてました？',
     ishida: 'いやはや、門の前で倒れる練習、ハヤカワさんは三回もやり直したんですよ。',
   };
-  Object.entries(hello).forEach(([id, t]) => L.push(sp(id, t)));
+  const said = new Set();
+  (greet || []).forEach(x => { if (hello[x.who] && !said.has(x.who)) { said.add(x.who); L.push(sp(x.who, x.text)); } });
+  Object.entries(hello).forEach(([id, t]) => { if (!said.has(id)) L.push(sp(id, t)); });
   L.push(g('では感想戦といたしましょう。探偵様、誰に何をお尋ねになっても構いません。何なりとお尋ねください。'));
   return L;
 }
@@ -253,7 +256,7 @@ const FALLEN = {
   ishida: 'この歳で石畳に寝そべるのは、なかなか堪えましたな。',
 };
 
-export function revealLinesPlayer(s, firstTime = true) {
+export function revealLinesPlayer(s, firstTime = true, greet = null) {
   const lv = s.leaver;
   const L = [
     n(`GMがぱん、と手を叩いた。広間の照明が一斉に明るくなる。奥の扉が開き、館を去ったはずの人々が、笑顔で次々と戻ってきた。門の前で倒れていた${NAME[lv]}も、照れくさそうにその中にいる。`),
@@ -266,8 +269,11 @@ export function revealLinesPlayer(s, firstTime = true) {
   } else {
     L.push(g(`${NAME[HUMAN]}様、ご存じのとおり、ほかの皆様は俳優で、どなたも亡くなってはおりません。`));
   }
-  L.push(sp(lv, FALLEN[lv]));
-  s.ids.filter(id => id !== HUMAN).forEach(id => L.push(sp(id, HELLO[id])));
+  const order = [lv, ...s.ids.filter(id => id !== HUMAN)];
+  const fixed = id => (id === lv ? FALLEN[id] : HELLO[id]);
+  const said = new Set();
+  (greet || []).forEach(x => { if (order.includes(x.who) && !said.has(x.who)) { said.add(x.who); L.push(sp(x.who, x.text)); } });
+  order.forEach(id => { if (!said.has(id)) L.push(sp(id, fixed(id))); });
   L.push(g(`では感想戦といたしましょう。${NAME[HUMAN]}様、誰に何をお尋ねになっても構いません。`));
   return L;
 }

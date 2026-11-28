@@ -439,3 +439,43 @@ ${history || '（まだない）'}
 ${who}の質問：${question}`;
   return [{ role: 'system', content: system }, { role: 'user', content: user }];
 }
+
+// 種明かしのあと、出演者が一人ずつ素顔であいさつする（俳優としての話とゲームの話を半々に）
+export function greetingMessages(s) {
+  const actors = greetingActors(s);
+  const who = s.human ? `${NAME[HUMAN]}さん` : '探偵さん';
+  const fell = s.leaver || 'hayakawa';
+  const cast = actors.map(id => {
+    const p = byId(id) || EXTRAS[id];
+    return `${NAME[id]}(${id})：素顔は「${p.actor}」。口調は${p.speech}${id === fell ? '（プロローグで館を出て、門の前で倒れる役だった。配役はなし）' : ''}`;
+  }).join('\n');
+  const det = !s.human && s.detective
+    ? `探偵さんの指名：${s.detective.list.map(n => `${n.day}日目に${NAME[n.target]}（${n.correct ? '正解' : '誤り'}）`).join('、') || 'なし'}。結果は「${s.detective.result}」。`
+    : '';
+  const system = `人狼ゲームの舞台が終わり、GMが種明かしをした直後。参加者は全員${s.human ? `（${NAME[HUMAN]}さん以外）` : ''}俳優で、誰も死んでいない。
+出演者が一人ずつ、役を降りた素顔で${who}にあいさつする。1人1回、1〜2文。
+
+内容は全体でおよそ半々にする：
+- 俳優としての話：役作り、演じていて大変だったこと・楽しかったこと、ほかの俳優とのやりとり、裏話。
+- ゲームの話：自分の役職での判断（名乗り出、投票、夜の行動）、印象に残った場面、${who}の${s.human ? '振る舞いや判断' : '推理や指名'}への感想。
+ゲームの話は、下の「全員の役職とゲーム中にしたこと」と食い違わないようにする。書いていないことは作らない。
+口調は役と同じ一人称・呼び方でよいが、全体に柔らかく、素の人柄を出す。${who}への呼びかけは「${who}」。人狼ゲームの専門用語・略語は使わない。
+
+【全員の役職と、ゲーム中にしたこと】
+${roleCards(s)}
+${det}
+結果：${{ village: '人間側の勝利', wolves: '人狼側の勝利', draw: '引き分け' }[s.winner] || ''}
+
+出演者：
+${cast}
+
+返答は JSON だけ：{"lines": [{"who": "人物id", "text": "台詞"}]}。who は人物id（半角英字）。順番は ${actors.join('、')}。全員分を書く。text に名前やかぎかっこは付けない。`;
+  const user = `【公開情報】
+${publicFacts(s)}`;
+  return [{ role: 'system', content: system }, { role: 'user', content: user }];
+}
+
+export function greetingActors(s) {
+  const fell = s.leaver || 'hayakawa';
+  return [fell, ...idsOf(s).filter(id => id !== HUMAN)];
+}

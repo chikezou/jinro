@@ -106,6 +106,7 @@ export function makeDummy(seed = 7, { errorRate = 0.15 } = {}) {
     if (kind === 'night_guard') return { guard: pick(meta.alive.filter(x => x !== meta.id)), memo: '守る人を選んだ。' };
     if (kind === 'gm') return { answer: '探偵様、良いご質問でございます。ルールの範囲でお答えしますと、占い師が知るのは「人狼かどうか」だけでございます。' };
     if (kind === 'summary') return { lines: ['（ダミー）総括です。1日目の投票が流れを決めました。', '（ダミー）人狼側の好手は、占い師を偽ったことでございます。'] };
+    if (kind === 'greetings') return { lines: (meta.actors || []).filter((_, i) => i % 4 !== 3).map((id, i) => ({ who: i % 2 ? NAME[id] : id, text: `（ダミー）${NAME[id]}のあいさつ${i % 2 ? '：ゲームの話' : '：演技の話'}` })) };
     if (kind === 'aftertalk') return { lines: [{ who: 'ishida', text: '（ダミー）いやあ、あの場面は私も迷いましたよ。' }] };
     return {};
   };

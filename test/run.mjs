@@ -149,7 +149,7 @@ await test('情報の分離：人物ごとの呼び出しに他人の秘密が�
     const s = g.s;
     for (const c of g.calls) {
       const text = c.messages.map(m => m.content).join('\n');
-      if (['summary', 'aftertalk'].includes(c.kind)) continue;
+      if (['summary', 'aftertalk', 'greetings'].includes(c.kind)) continue;
       assert.ok(!text.includes('配役：'), `${c.kind} に配役が入っている`);
       if (c.kind === 'director' || c.kind === 'gm') {
         assert.ok(!text.includes('あなたの役職'), `${c.kind} に役職が入っている`);
@@ -316,7 +316,7 @@ await test('参加モード：AI の呼び出しに人間の秘密が入らな�
     const s = g.s;
     const hr = s.roles[HUMAN];
     for (const c of g.calls) {
-      if (['summary', 'aftertalk'].includes(c.kind)) continue;
+      if (['summary', 'aftertalk', 'greetings'].includes(c.kind)) continue;
       const text = c.messages.map(m => m.content).join('\n');
       assert.ok(!text.includes('配役：'));
       if (c.kind === 'night_wolves') continue; // 人狼の相談は仲間（人間）が人狼だと知ってよい
@@ -535,6 +535,24 @@ await test('結果報告：名乗った後の報告では「私は占い師で�
     });
   }
   assert.ok(reports > 50);
+});
+
+
+await test('種明かしのあいさつ：AI が作った台詞を使い、抜けた人は固定の台詞で埋めて全員が1回ずつ話す', async () => {
+  const P = await import('../js/prompts.js');
+  for (const mode of ['player', 'detective']) {
+    for (let seed = 1; seed <= 20; seed++) {
+      const { g } = mode === 'player' ? await playHuman(seed) : { g: await playOne(seed) };
+      const s = g.s;
+      const greet = s.log.filter(e => e.tag === '種明かし' && e.type === 'speech');
+      const actors = P.greetingActors(s);
+      assert.deepEqual([...greet.map(e => e.who)].sort(), [...actors].sort(), `${mode} seed ${seed}`);
+      assert.ok(greet.some(e => e.text.includes('（ダミー）')), 'AI のあいさつが使われていない');
+      assert.ok(greet.some(e => !e.text.includes('（ダミー）')), '抜けた人が埋められていない');
+      const m = P.greetingMessages(s)[0].content;
+      assert.ok(m.includes('俳優としての話') && m.includes('ゲームの話') && m.includes('役職は【'));
+    }
+  }
 });
 
 console.log(`\n${passed} passed`);
