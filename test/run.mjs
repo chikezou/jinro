@@ -516,4 +516,25 @@ await test('セオリー：全員の発言の指示に入り、禁止語を含�
   });
 });
 
+
+await test('結果報告：名乗った後の報告では「私は占い師です」と名乗り直さず、表示も報告扱い', async () => {
+  let reports = 0;
+  for (let seed = 1; seed <= 80; seed++) {
+    const g = await playOne(seed);
+    const s = g.s;
+    const entries = s.log.filter(e => e.type === 'claim');
+    entries.forEach((e, i) => {
+      const before = entries.slice(0, i).some(x => x.who === e.who && x.role === e.role);
+      assert.equal(!!e.report, before, `seed ${seed}: 報告の扱いが違う`);
+      if (e.report) {
+        reports++;
+        const idx = s.log.indexOf(e);
+        const line = s.log.slice(0, idx).reverse().find(x => x.type === 'speech' && x.who === e.who);
+        assert.ok(!/^(私|俺|僕)(は|が)(占い師|霊媒師)です/.test(line.text), `seed ${seed}: 名乗り直している「${line.text}」`);
+      }
+    });
+  }
+  assert.ok(reports > 50);
+});
+
 console.log(`\n${passed} passed`);

@@ -67,8 +67,14 @@ function renderStory() {
       p.appendChild(document.createTextNode(`「${e.text}」`));
       frag.appendChild(p);
     } else if (e.type === 'claim') {
-      const res = (e.results || []).map(r => `${NAME[r.target]}は${r.wolf ? '人狼だった' : '人狼ではなかった'}`).join('、');
-      frag.appendChild(el('span', 'claim', `${NAME[e.who]}が「${ROLES[e.role]}」と名乗り出た${res ? '（' + res + '）' : ''}`));
+      const fmt = list => (list || []).map(r => `${NAME[r.target]}は${r.wolf ? '人狼だった' : '人狼ではなかった'}`).join('、');
+      if (e.report) {
+        const res = fmt(e.fresh);
+        if (res) frag.appendChild(el('span', 'claim report', `${NAME[e.who]}の${e.role === 'seer' ? '占い' : e.role === 'medium' ? '霊媒' : ROLES[e.role]}結果：${res}`));
+      } else {
+        const res = fmt(e.results);
+        frag.appendChild(el('span', 'claim', `${NAME[e.who]}が「${ROLES[e.role]}」と名乗り出た${res ? '（' + res + '）' : ''}`));
+      }
     } else if (e.type === 'detective') {
       const d = el('p', 'det', e.text);
       if (game.isPlayer) d.dataset.who = s.revealed ? NAME[HUMAN] : `${NAME[HUMAN]}（GMにこっそり）`;

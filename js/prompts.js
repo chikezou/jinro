@@ -157,6 +157,7 @@ export function roleSheet(s, id) {
   if (claimed) {
     const mine = myClaims.flatMap(c => c.results || []).map(x => `${NAME[x.target]}→${yesno(x.wolf)}`);
     L.push(`あなたは皆の前で「${roleName(claimed)}」だと名乗っている${mine.length ? '。公表した結果：' + mine.join('、') : ''}。言ったことと矛盾させない。`);
+    if (['seer', 'medium'].includes(claimed)) L.push(`もう名乗っているので、結果を報告するときに「私は${roleName(claimed)}です」と名乗り直さない（新しく誰かが名乗り出たように聞こえてしまう）。「${claimed === 'seer' ? '昨夜の占いの結果ですが' : '昨日の霊媒の結果ですが'}、〇〇さんは…」のように結果から話す。claim には名乗っている役職と結果を書く。`);
   } else {
     L.push('あなたはまだ役職を名乗っていない。');
   }

@@ -226,8 +226,10 @@ export class Game {
     if (obj && typeof obj.memo === 'string') s.memos[id] = obj.memo.slice(0, 400);
     const entries = [{ type: 'speech', who: id, text: v.speech, gesture: v.gesture || '' }];
     if (v.claim) {
+      const prior = s.claims.filter(c => c.who === id && c.role === v.claim.role);
+      const known = prior.flatMap(c => c.results || []).map(r => r.target);
       const c = E.recordClaim(s, id, v.claim);
-      entries.push({ type: 'claim', who: id, role: c.role, results: c.results });
+      entries.push({ type: 'claim', who: id, role: c.role, results: c.results, report: prior.length > 0, fresh: c.results.filter(r => !known.includes(r.target)) });
     }
     this.push(entries, tag);
   }
@@ -239,6 +241,12 @@ export class Game {
     let speech = obj.speech.trim()
       .replace(new RegExp('^' + NAME[id] + '\\s*[「:：]'), '').replace(/^「|」$/g, '').replace(/[（(][^）)]*[）)]/g, '').trim();
     const gesture = String(obj.gesture || '').replace(/[「」]/g, '').trim().slice(0, 80);
+    // もう名乗っている役職を、報告のたびに名乗り直さない（台詞の頭の「私は霊媒師です。」を外す）
+    const already = s.claims.filter(c => c.who === id).map(c => c.role);
+    already.filter(r => r === 'seer' || r === 'medium').forEach(r => {
+      const re = new RegExp(`^(?:……)?(?:私|俺|僕)(?:は|が)${ROLES[r]}(?:です|だ)[。、！!]?\\s*`);
+      if (re.test(speech) && speech.replace(re, '').trim()) speech = speech.replace(re, '').trim();
+    });
     const text = speech + ' ' + gesture;
     const bad = BANNED.filter(w => text.includes(w));
     BANNED_RE.forEach(re => { const m = text.match(re); if (m) bad.push(m[0]); });
@@ -390,8 +398,10 @@ export class Game {
     if (s.phase === 'day' && !s.log.some(e => e.type === 'system' && e.text === tag)) this.header(tag);
     const entries = [{ type: 'speech', who: HUMAN, text: t || '……' }];
     if (claim && claim.role && claim.role !== 'wolf' && claim.role !== 'madman') {
+      const prior = s.claims.filter(c => c.who === HUMAN && c.role === claim.role);
+      const known = prior.flatMap(c => c.results || []).map(r => r.target);
       const c = E.recordClaim(s, HUMAN, { role: claim.role, results: (claim.results || []).filter(r => r && E.idsOf(s).includes(r.target) && r.target !== HUMAN) });
-      entries.push({ type: 'claim', who: HUMAN, role: c.role, results: c.results });
+      entries.push({ type: 'claim', who: HUMAN, role: c.role, results: c.results, report: prior.length > 0, fresh: c.results.filter(r => !known.includes(r.target)) });
     }
     s.named = false;
     this.push(entries, tag);

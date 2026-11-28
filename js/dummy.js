@@ -39,14 +39,14 @@ export function makeDummy(seed = 7, { errorRate = 0.15 } = {}) {
       // 本物の占い師：1日目に名乗り出る
       if (role === 'seer' && meta.mode !== 'last_words' && (!claimed && meta.day >= 1 || (meta.unreported || []).length)) {
         const list = (claimed ? meta.unreported : k.seer) || [];
-        let speech = `私は占い師です。` + list.map(r => `${r.day === 0 ? '初夜' : '昨夜'}、${res(r)}`).join('。') + '。';
+        let speech = (claimed && attempt === 0 && chance(0.5) ? '私は占い師です。' : claimed ? '昨夜の占いの結果ですが、' : '私は占い師です。') + list.map(r => `${r.day === 0 ? '初夜' : '昨夜'}、${res(r)}`).join('。') + '。';
         if (attempt === 0 && chance(errorRate * 2)) speech = speech.replace('人狼ではありませんでした', 'シロでした');
         if (attempt === 0 && chance(errorRate)) speech = '私は占い師です。結果はあとで話します。'; // 言いそびれ
         return { gesture: '静かに手を挙げて', speech, claim: { role: 'seer', results: [] }, memo: '占い師だと名乗った。結果を毎朝伝える。' };
       }
       if (role === 'medium' && meta.mode !== 'last_words' && (k.medium || []).length && (!claimed || (meta.unreported || []).length)) {
         const list = (claimed ? meta.unreported : k.medium) || [];
-        return { gesture: '', speech: `私は霊媒師です。` + list.map(r => `昨日追放された${res(r)}`).join('。') + '。', claim: { role: 'medium', results: [] }, memo: '霊媒師だと名乗った。' };
+        return { gesture: '', speech: (claimed ? '昨日の霊媒の結果ですが、' : '私は霊媒師です。') + list.map(r => `昨日追放された${res(r)}`).join('。') + '。', claim: { role: 'medium', results: [] }, memo: '霊媒師だと名乗った。' };
       }
       // 偽って名乗っている人狼・狂人：報告の番では新しい偽の結果を出す（時々わざと矛盾させて検査を試す）
       const fake = (role === 'wolf' || role === 'madman') && (meta.claimed || []).find(r => r === 'seer' || r === 'medium');

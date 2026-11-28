@@ -93,3 +93,4 @@ label { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 #controls .line { font-family: var(--serif); }
 [hidden] { display: none !important; }
 #story { position: relative; }
+.claim.report { border-style: dashed; color: var(--mut); }
