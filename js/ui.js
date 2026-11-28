@@ -458,6 +458,7 @@ form.addEventListener('change', () => {
   render();
 });
 $('btn-settings').onclick = openSettings;
+$('ver').textContent = document.documentElement.dataset.version || '—';
 $('or-login').onclick = () => { saveSettings(); startLogin(); };
 $('or-logout').onclick = () => { saveKey(''); syncSettingsUI(); render(); };
 $('load-models').onclick = async () => {

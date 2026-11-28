@@ -359,4 +359,12 @@ await test('感想戦：話し手が日本語名や「〇〇さん」で返っ�
   assert.equal(resolveSpeaker('ハヤカワ', E.newGame(1)), 'hayakawa');
 });
 
+
+await test('公開：index.html の版番号が今のファイルと合っている（node tools/stamp.mjs を忘れていない）', async () => {
+  const { stamps, render } = await import('../tools/stamp.mjs');
+  const { readFileSync } = await import('node:fs');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.equal(html, render(html, stamps()), 'node tools/stamp.mjs を実行してください');
+});
+
 console.log(`\n${passed} passed`);

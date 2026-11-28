@@ -75,6 +75,8 @@ PLAYWRIGHT_CORE=playwright-core ROLE=wolf node test/e2e-player.cjs   # 参加モ
 
 ## GitHub Pages で公開する
 
+**push の前に必ず `node tools/stamp.mjs` を実行する。** js/ と css/ の中身から版番号を作って index.html に書き込み、ブラウザに古いファイルが残らないようにする（忘れるとテストが失敗する）。設定画面の「このページの版」で、反映されたか確認できる。
+
 リポジトリの Settings → Pages → Source を「Deploy from a branch」、ブランチ `main`、フォルダ `/ (root)` にする。
 OpenRouter のログインは、公開したページのアドレスに戻ってくる（ローカルの `http://localhost:ポート` でも動く）。
 
