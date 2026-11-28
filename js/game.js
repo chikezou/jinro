@@ -329,6 +329,8 @@ export class Game {
     if (/(占い|霊媒|占った)[^。！？]{0,20}(根拠|証拠|理由を説明)|(根拠|証拠)[^。！？]{0,12}(占い|霊媒)の?結果/.test(speech)) {
       problems.push('占い・霊媒の結果は能力で知った事実で、推理ではありません。結果に根拠や証拠を求めないでください。疑うなら「その人が本物の占い師（霊媒師）かどうか」を、名乗ったタイミングや同じ役職を名乗る人の有無、前後の食い違いから疑ってください');
     }
+    // ルールの誤解：人狼と狂人が互いを知っている前提の台詞（訂正している台詞は通す）
+    if (misreadsMadman(speech)) problems.push('人狼と狂人は、お互いが誰か知りません。打ち合わせたり示し合わせたりはできません。そのルールに合うように直してください');
     if (role === 'wolf' && /私は人狼|俺は人狼|僕は人狼|私が人狼|俺が人狼|僕が人狼/.test(speech)) problems.push('人狼だと自白しないでください');
     problems.splice(0, problems.length, ...new Set(problems));
     if (speech.length > 220) speech = speech.slice(0, 220) + '…';
@@ -343,7 +345,7 @@ export class Game {
     repl.forEach(([a, b]) => { speech = speech.split(a).join(b); });
     speech = speech.replace(/(?<![A-Za-z])CO(?![A-Za-z])/g, '名乗り出');
     E.idsOf(this.s).filter(x => x !== id).forEach(x => SUFFIX.forEach(suf => { speech = speech.split(NAME[x] + suf).join(addressOf(id, x)); }));
-    const illegal = v.problems.some(p => p.includes('名乗れません') || p.includes('偽れません') || p.includes('自白') || p.includes('能力の結果') || p.includes('前に言った結果と矛盾') || p.includes('結果に根拠や証拠を求めない'));
+    const illegal = v.problems.some(p => p.includes('名乗れません') || p.includes('偽れません') || p.includes('自白') || p.includes('能力の結果') || p.includes('前に言った結果と矛盾') || p.includes('結果に根拠や証拠を求めない') || p.includes('人狼と狂人は、お互いが誰か知りません'));
     if (illegal) return { speech: '', claim: null }; // ルール違反の発言は採用しない
     const missing = v.problems.some(p => p.includes('まだ言っていない結果') || p.includes('偽者が'));
     if (missing) {
@@ -604,6 +606,15 @@ export function resolveSpeaker(v, s) {
   const cast = [...(s && s.ids ? s.ids : []), ...PLAYERS.map(p => p.id), s && s.leaver, 'hayakawa'].filter(x => x && x !== HUMAN);
   const hit = cast.find(id => id === lower || NAME[id] === k);
   return hit || 'gm';
+}
+
+export function misreadsMadman(t) {
+  const s = String(t || '');
+  if (/(知らない|知りません|知らず|知らん|分からない|わからない|できない|できません|無理)/.test(s)) return false;
+  return /人狼(と|が|は)狂人[^。！？]{0,14}(組ん|組む|協力|連携|知って|知り合|打ち合わせ|口裏|示し合わせ|仲間)/.test(s)
+    || /狂人(と|が|は)人狼[^。！？]{0,14}(組ん|組む|協力|連携|知って|知り合|打ち合わせ|口裏|示し合わせ|仲間)/.test(s)
+    || /狂人[^。！？]{0,8}人狼(が誰か|の正体)を[^。！？]{0,4}知って/.test(s)
+    || /人狼[^。！？]{0,8}狂人(が誰か|の正体)を[^。！？]{0,4}知って/.test(s);
 }
 
 function normRole(r) {

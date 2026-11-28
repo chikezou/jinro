@@ -587,4 +587,17 @@ await test('GMの投票の促し：生きている人数×1人あたりの回数
   }
 });
 
+
+await test('ルールの誤解：人狼と狂人が互いを知っている前提の台詞は作り直し、訂正する台詞は通す', async () => {
+  const { misreadsMadman } = await import('../js/game.js');
+  const { RULE_POINTS } = await import('../js/data.js');
+  const P = await import('../js/prompts.js');
+  ['人狼と狂人が組んで、占い師を偽っているんでしょう。', '狂人は人狼を知っているから、かばったんですよ。', '人狼は狂人と口裏を合わせているはずです。', '狂人は人狼が誰かを知っているはずだ。']
+    .forEach(t => assert.ok(misreadsMadman(t), t));
+  ['人狼と狂人はお互いを知らないはずです。', '狂人は人狼が誰か知らないので、当てずっぽうですね。', 'レンさんは人狼だと思います。', '狂人が偽っているなら、追放しても人狼は減りません。']
+    .forEach(t => assert.ok(!misreadsMadman(t), t));
+  const s = E.newGame(1); s.day = 1;
+  assert.ok(P.speechMessages(s, 'aya', { topic: 'x' })[0].content.includes(RULE_POINTS));
+});
+
 console.log(`\n${passed} passed`);

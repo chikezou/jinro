@@ -5,7 +5,7 @@
 //  - 人狼の相談：人狼2人の知識・メモ ＋ 公開情報
 //  - 感想戦：すべて
 
-import { PLAYERS, EXTRAS, NAME, ROLES, RULES, TERMS, THEORY, WOLF_THEORY, byId, publicProfile, addressOf } from './data.js';
+import { PLAYERS, EXTRAS, NAME, ROLES, RULES, RULE_POINTS, TERMS, THEORY, WOLF_THEORY, byId, publicProfile, addressOf } from './data.js';
 import { idsOf, alive } from './engine.js';
 import { HUMAN } from './data.js';
 
@@ -167,6 +167,8 @@ export function roleSheet(s, id) {
 const common = s => `舞台は現代の山奥の洋館。正体不明のGM（老紳士）に集められた10人が、命を懸けた人狼ゲームを強いられている。
 ルール：
 ${RULES}
+
+${RULE_POINTS}
 
 ${TERMS}
 
@@ -343,6 +345,7 @@ export function gmMessages(s, question) {
 あなたは配役も夜の行動も知らない立場として答える。ルールと公開された情報だけを語り、隠された情報を示唆しない。誰が怪しいか・どちらが有利かは言わない。
 ${s.human ? '' : '探偵様の声は参加者には届かない。参加者への伝言を頼まれたら「探偵様のお声は皆様には届きません」と穏やかに伝える。'}
 ${RULES}
+${RULE_POINTS}
 ${TERMS}
 返答は JSON だけ：{"answer": "GMの返事（2〜4文）"}`;
   const user = `【公開情報】
