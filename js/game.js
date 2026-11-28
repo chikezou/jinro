@@ -233,7 +233,14 @@ export class Game {
       msgs = [...base, { role: 'assistant', content: JSON.stringify(obj) }, { role: 'user', content: '次の点を直して、JSON を作り直してください：\n- ' + v.problems.join('\n- ') }];
     }
     if (!v.ok) v = this.autoFix(id, obj, v);
-    if (!v.speech) return;
+    if (!v.speech) {
+      // 採用できなかった発言は記録して、画面にも短く出す（黙って消さない）
+      const d = (s.usage.dropped = s.usage.dropped || {});
+      d[id] = (d[id] || 0) + 1;
+      s.usage.droppedWhy = (s.usage.droppedWhy || []).concat([{ who: id, day: s.day, why: (v.problems || [])[0] || '応答が読めなかった' }]).slice(-20);
+      this.push([{ type: 'narration', text: `${NAME[id]}は何か言いかけて、口をつぐんだ。`, dropped: true }], tag);
+      return;
+    }
     if (obj && typeof obj.memo === 'string') s.memos[id] = obj.memo.slice(0, 400);
     const entries = [{ type: 'speech', who: id, text: v.speech, gesture: v.gesture || '', face: v.face || 'normal' }];
     if (v.claim) {

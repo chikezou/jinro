@@ -182,6 +182,7 @@ function renderBoard() {
     el('p', 'usage', `${u.calls}回（作り直し ${u.rejected || 0}）`),
     el('p', 'note usage', `入力 ${u.promptTokens.toLocaleString()}／出力 ${u.completionTokens.toLocaleString()} トークン${u.cost ? `　$${u.cost.toFixed(4)}` : ''}`),
     el('p', 'note', kinds || ''),
+    ...(u.dropped && Object.keys(u.dropped).length ? [el('p', 'note', '採用できなかった発言：' + Object.entries(u.dropped).map(([id, n]) => `${NAME[id]} ${n}`).join('、'))] : []),
     el('p', 'note', providerLabel()),
   ]));
 
@@ -253,6 +254,10 @@ function secretSection(s) {
   d.appendChild(el('p', 'note', '配役：' + s.ids.map(id => `${NAME[id]}=${ROLES[s.roles[id]]}`).join('、')));
   d.appendChild(el('p', 'note', 'メモ：'));
   d.appendChild(ul(s.ids.filter(id => id !== HUMAN).map(id => li(`${NAME[id]}：${s.memos[id] || '—'}`, null))));
+  if (s.usage.droppedWhy && s.usage.droppedWhy.length) {
+    d.appendChild(el('p', 'note', '採用できなかった理由（直近）：'));
+    d.appendChild(ul(s.usage.droppedWhy.slice(-5).reverse().map(x => li(`${x.day}日目 ${NAME[x.who]}：${x.why}`, null))));
+  }
   const recent = game.calls.slice(-6).reverse();
   recent.forEach(c => {
     const det = el('details');
