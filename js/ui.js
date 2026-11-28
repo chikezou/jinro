@@ -50,12 +50,13 @@ function renderStory() {
       el('p', 'note', '初めに右上の「設定」で、AIの接続先を選んでください。ダミーのままでも、流れを試せます。'),
     );
     st.querySelector('.startform').append(l1, l2);
-    lastLogLen = -1;
+    lastLogLen = 0; // 始めたら、プロローグの先頭から読めるように
     return;
   }
   const atBottom = st.scrollHeight - st.scrollTop - st.clientHeight < 80;
   const frag = document.createDocumentFragment();
-  s.log.forEach(e => {
+  s.log.forEach((e, i) => {
+    const n0 = frag.childNodes.length;
     if (e.type === 'system') frag.appendChild(el('div', 'hd', e.text));
     else if (e.type === 'narration') frag.appendChild(el('p', 'nar', e.text));
     else if (e.type === 'speech' || e.type === 'gm') {
@@ -72,13 +73,20 @@ function renderStory() {
       if (game.isPlayer) d.dataset.who = s.revealed ? NAME[HUMAN] : `${NAME[HUMAN]}（GMにこっそり）`;
       frag.appendChild(d);
     }
+    if (frag.childNodes.length > n0) frag.childNodes[n0].dataset.i = i;
   });
   if (game.busy) {
     const w = waitInfo ? `AI${waitInfo.who ? '（' + waitInfo.who + '）' : ''}が混んでいるので待っています…あと${Math.max(0, Math.ceil((waitInfo.until - Date.now()) / 1000))}秒（${waitInfo.n}/${waitInfo.max}回目）` : busyText();
     frag.appendChild(el('p', 'thinking', w));
   }
   st.replaceChildren(frag);
-  if (atBottom || s.log.length !== lastLogLen) st.scrollTop = st.scrollHeight;
+  if (lastLogLen < 0) st.scrollTop = st.scrollHeight; // 再読み込み：続きから
+  else if (s.log.length > lastLogLen) {
+    // 増えた部分の先頭が見えるように。収まるなら一番下まで
+    const first = [...st.querySelectorAll('[data-i]')].find(x => +x.dataset.i >= lastLogLen);
+    if (first && st.scrollHeight - first.offsetTop > st.clientHeight) st.scrollTop = Math.max(0, first.offsetTop - 16);
+    else st.scrollTop = st.scrollHeight;
+  } else if (atBottom) st.scrollTop = st.scrollHeight;
   lastLogLen = s.log.length;
 }
 
