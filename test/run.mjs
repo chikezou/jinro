@@ -1,0 +1,217 @@
+// node test/run.mjs
+import assert from 'node:assert/strict';
+import * as E from '../js/engine.js';
+import { AI } from '../js/ai.js';
+import { Game } from '../js/game.js';
+import { makeDummy } from '../js/dummy.js';
+import { PLAYERS, NAME } from '../js/data.js';
+
+let passed = 0;
+const test = async (name, fn) => {
+  try { await fn(); passed++; console.log('ok  ', name); }
+  catch (e) { console.log('FAIL', name); console.log(e); process.exitCode = 1; }
+};
+
+// ---------- ロジック ----------
+await test('配役：9人に役職が正しい数だけ配られる', () => {
+  for (let seed = 1; seed < 50; seed++) {
+    const s = E.newGame(seed);
+    const c = {};
+    Object.values(s.roles).forEach(r => { c[r] = (c[r] || 0) + 1; });
+    assert.deepEqual(c, { villager: 3, seer: 1, medium: 1, guard: 1, wolf: 2, madman: 1 });
+    const wolves = E.IDS.filter(id => s.roles[id] === 'wolf');
+    wolves.forEach(w => assert.deepEqual(s.knowledge[w].partners, wolves.filter(x => x !== w)));
+  }
+});
+
+await test('投票：不正・欠けた票・自分への票は棄権', () => {
+  const s = E.newGame(1);
+  const r = E.tally(s, [
+    { voter: 'kuroda', target: 'ren' }, { voter: 'ren', target: 'ren' }, { voter: 'aya', target: 'nobody' },
+    { voter: 'yui', target: 'ren' },
+  ]);
+  assert.equal(r.tally.ren, 2);
+  assert.equal(r.ballots.filter(b => b.target === null).length, 7);
+  assert.deepEqual(r.lead, ['ren']);
+});
+
+await test('投票：同数→決選→再び同数で追放なし', () => {
+  const s = E.newGame(2); s.day = 1;
+  const rest = E.IDS.filter(x => x !== 'kuroda' && x !== 'misaki');
+  const tie = () => [{ voter: 'kuroda', target: 'misaki' }, { voter: 'misaki', target: 'kuroda' },
+    ...rest.slice(0, 3).map(v => ({ voter: v, target: 'kuroda' })), ...rest.slice(3, 6).map(v => ({ voter: v, target: 'misaki' }))];
+  const r1 = E.applyVote(s, tie());
+  assert.equal(r1.kind, 'runoff');
+  assert.deepEqual(r1.candidates.sort(), ['kuroda', 'misaki']);
+  assert.equal(s.phase, 'revote');
+  // 決選では候補以外への票は棄権
+  const r2 = E.applyVote(s, [...tie(), { voter: rest[6], target: 'ren' }]);
+  assert.equal(r2.kind, 'no_exile');
+  assert.equal(r2.ballots.find(b => b.voter === rest[6]).target, null);
+  assert.equal(s.phase, 'night');
+});
+
+await test('投票：全員棄権なら追放なし', () => {
+  const s = E.newGame(3); s.day = 1;
+  const r = E.applyVote(s, []);
+  assert.equal(r.kind, 'no_exile');
+  assert.ok(E.alive(s).length === 9);
+});
+
+await test('夜：護衛が襲撃と同じなら誰も死なない／霊媒は前日の追放者を知る', () => {
+  const s = E.newGame(4); s.day = 1;
+  const wolf = E.IDS.find(id => s.roles[id] === 'wolf');
+  const human = E.IDS.find(id => s.roles[id] === 'villager');
+  const guard = E.IDS.find(id => s.roles[id] === 'guard');
+  const medium = E.IDS.find(id => s.roles[id] === 'medium');
+  s.status[wolf] = { state: 'exiled', day: 1 };
+  const acts = E.sanitizeNight(s, { attack: human, guard: human, divine: '' }, false, E.makeRng(1));
+  const r = E.resolveNight(s, acts, false);
+  assert.equal(r.killed, '');
+  assert.equal(s.knowledge[guard].guard[0].success, true);
+  assert.deepEqual(s.knowledge[medium].medium[0], { day: 1, target: wolf, wolf: true });
+});
+
+await test('夜：不正な襲撃先・占い先は正しい対象に置き換わる', () => {
+  const s = E.newGame(5); s.day = 1;
+  const wolf = E.IDS.find(id => s.roles[id] === 'wolf');
+  const seer = E.IDS.find(id => s.roles[id] === 'seer');
+  const a = E.sanitizeNight(s, { attack: wolf, divine: seer, guard: 'zzz' }, false, E.makeRng(9));
+  assert.notEqual(s.roles[a.attack], 'wolf');
+  assert.notEqual(a.divine, seer);
+  assert.equal(a.guard, '');
+  assert.deepEqual(a.fixed.sort(), ['attack', 'divine', 'guard']);
+});
+
+await test('名乗り出：人間側は本当の役職だけ、人狼・狂人は人間側の役職を偽れる', () => {
+  const s = E.newGame(6);
+  const by = r => E.IDS.find(id => s.roles[id] === r);
+  assert.equal(E.canClaim(s, by('villager'), 'medium'), false);
+  assert.equal(E.canClaim(s, by('villager'), 'villager'), true);
+  assert.equal(E.canClaim(s, by('seer'), 'seer'), true);
+  assert.equal(E.canClaim(s, by('seer'), 'medium'), false);
+  assert.equal(E.canClaim(s, by('wolf'), 'seer'), true);
+  assert.equal(E.canClaim(s, by('madman'), 'medium'), true);
+  assert.equal(E.canClaim(s, by('wolf'), 'wolf'), false);
+});
+
+await test('探偵の得点：日ごとの点数、2人まで、重複不可', () => {
+  const s = E.newGame(7);
+  const wolves = E.IDS.filter(id => s.roles[id] === 'wolf');
+  const human = E.IDS.find(id => s.roles[id] === 'villager');
+  s.day = 1; assert.ok(E.nominate(s, wolves[0]));
+  assert.equal(E.nominate(s, wolves[0]), null);
+  s.day = 3; assert.ok(E.nominate(s, human));
+  assert.equal(E.nominate(s, wolves[1]), null);
+  const d = E.detectiveResult(s);
+  assert.equal(d.total, 1000 - 600);
+  assert.equal(d.result, '一部誤認');
+});
+
+// ---------- ダミーで全体を通す ----------
+async function playOne(seed, settings = {}) {
+  const ai = new AI({ provider: 'dummy', ...settings }, { dummy: makeDummy(seed) });
+  const g = new Game(ai, { storage: null, rng: E.makeRng(seed + 100) });
+  g.start(seed);
+  let guard = 0;
+  while (guard++ < 200) {
+    const a = g.actions();
+    const s = g.s;
+    if (a.includes('aftertalk')) break;
+    if (a[0] === 'night0') await g.night0();
+    else if (a[0] === 'morning') await g.morning();
+    else if (a.includes('talk')) { if (s.talks < 3) await g.talk(); else await g.vote(); }
+    else if (a[0] === 'vote') await g.vote();
+    else if (a[0] === 'night') await g.night();
+    else if (a[0] === 'reveal') await g.reveal();
+    if (g.error) throw new Error(g.error);
+    if (s.day === 1 && s.phase === 'day' && !s.nominations.length) g.nominate('kuroda');
+  }
+  await g.ask('レンさん、1日目の投票の理由は？');
+  return g;
+}
+
+await test('ダミーで200ゲームを最後まで通せる（行き詰まらない）', async () => {
+  const winners = {};
+  let calls = 0, days = 0, maxCalls = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    const g = await playOne(seed);
+    assert.ok(g.s.revealed, `seed ${seed} が終わらない`);
+    winners[g.s.winner] = (winners[g.s.winner] || 0) + 1;
+    calls += g.s.usage.calls; days += g.s.day; maxCalls = Math.max(maxCalls, g.s.usage.calls);
+  }
+  console.log('     勝敗:', winners, ' 平均呼び出し:', (calls / 200).toFixed(1), ' 最大:', maxCalls, ' 平均日数:', (days / 200).toFixed(1));
+});
+
+await test('情報の分離：人物ごとの呼び出しに他人の秘密が入らない', async () => {
+  for (let seed = 1; seed <= 30; seed++) {
+    const g = await playOne(seed);
+    const s = g.s;
+    for (const c of g.calls) {
+      const text = c.messages.map(m => m.content).join('\n');
+      if (['summary', 'aftertalk'].includes(c.kind)) continue;
+      assert.ok(!text.includes('配役：'), `${c.kind} に配役が入っている`);
+      if (c.kind === 'director' || c.kind === 'gm') {
+        assert.ok(!text.includes('あなたの役職'), `${c.kind} に役職が入っている`);
+        PLAYERS.forEach(p => assert.ok(!text.includes(p.relations), `${c.kind} に人間関係が入っている`));
+        continue;
+      }
+      if (c.kind === 'night_wolves') continue;
+      // 人物の呼び出し：本人を特定して、他人の人間関係・役職が入っていないか
+      const me = PLAYERS.find(p => text.includes(`あなたは${p.name}（`));
+      assert.ok(me, `${c.kind} の本人が分からない`);
+      PLAYERS.filter(p => p.id !== me.id).forEach(p => assert.ok(!text.includes(p.relations), `${me.name}の呼び出しに${p.name}の人間関係`));
+      assert.equal(text.split('あなたの役職').length - 1, 1, '役職が複数入っている');
+      if (s.roles[me.id] !== 'wolf') assert.ok(!text.includes('仲間の人狼は'), `${me.name}に人狼の仲間情報`);
+      if (s.roles[me.id] !== 'seer') assert.ok(!text.includes('あなたの占い結果'), `${me.name}に占い結果`);
+    }
+  }
+});
+
+await test('ルール：村人は役職を名乗らない／本物の占い師は名乗ったら全結果を公表している', async () => {
+  for (let seed = 1; seed <= 100; seed++) {
+    const g = await playOne(seed);
+    const s = g.s;
+    s.claims.forEach(c => {
+      const real = s.roles[c.who];
+      if (real === 'villager') assert.equal(c.role, 'villager', `${NAME[c.who]}（村人）が${c.role}を名乗った`);
+      if (['seer', 'medium', 'guard'].includes(real)) assert.equal(c.role, real);
+    });
+    const seer = E.IDS.find(id => s.roles[id] === 'seer');
+    const claims = s.claims.filter(c => c.who === seer && c.role === 'seer');
+    if (claims.length) {
+      const last = claims[claims.length - 1];
+      // 最後に名乗った時点で知っていた結果は全部入っている
+      const knownThen = s.knowledge[seer].seer.filter(k => k.day < last.day);
+      knownThen.forEach(k => assert.ok(last.results.some(r => r.target === k.target && r.wolf === k.wolf), `seed ${seed}: 占い結果 ${NAME[k.target]} が公表されていない`));
+    }
+  }
+});
+
+await test('台詞：禁止語と呼び方の誤りが公開ログに残らない', async () => {
+  const { BANNED, BANNED_RE, addressOf } = await import('../js/data.js');
+  for (let seed = 1; seed <= 100; seed++) {
+    const g = await playOne(seed);
+    g.s.log.filter(e => e.type === 'speech' && e.tag !== '感想戦' && e.tag !== 'GMの総括' && e.tag !== '種明かし' && e.tag !== 'プロローグ').forEach(e => {
+      BANNED.forEach(w => assert.ok(!e.text.includes(w), `禁止語「${w}」: ${e.text}`));
+      BANNED_RE.forEach(re => assert.ok(!re.test(e.text), `禁止語 ${re}: ${e.text}`));
+      E.IDS.filter(x => x !== e.who && PLAYERS.some(p => p.id === e.who)).forEach(x => {
+        ['さん', '君', 'ちゃん', '様'].forEach(suf => {
+          const f = NAME[x] + suf;
+          if (e.text.includes(f)) assert.equal(f, addressOf(e.who, x), `${NAME[e.who]}が「${f}」と呼んだ`);
+        });
+      });
+    });
+  }
+});
+
+await test('呼び出し回数：議論の進行役をAIにしたときの増分', async () => {
+  let a = 0, b = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    a += (await playOne(seed, { director: 'code' })).s.usage.calls;
+    b += (await playOne(seed, { director: 'ai' })).s.usage.calls;
+  }
+  console.log('     進行役=コード 平均', (a / 30).toFixed(1), '回 ／ 進行役=AI 平均', (b / 30).toFixed(1), '回');
+});
+
+console.log(`\n${passed} passed`);

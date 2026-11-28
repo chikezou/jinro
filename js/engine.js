@@ -1,0 +1,231 @@
+// 進行・判定のロジック。AI を一切使わない純粋な関数だけを置く。
+// WorldOS 版 hidden-role-case-board のロジックを移植し、行き詰まらないように
+// 「不正・欠けた票は棄権」「夜の不正な行動は代わりの対象」にしている。
+
+import { PLAYERS, DECK, pointsFor } from './data.js';
+
+export const IDS = PLAYERS.map(p => p.id);
+
+export function makeRng(seed) {
+  if (seed == null) {
+    return n => {
+      const a = new Uint32Array(1);
+      globalThis.crypto.getRandomValues(a);
+      return a[0] % n;
+    };
+  }
+  let s = seed >>> 0 || 1;
+  return n => {
+    s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0;
+    return s % n;
+  };
+}
+
+export function shuffle(arr, rng) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = rng(i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+export function deal(rng) {
+  const deck = [];
+  DECK.forEach(([r, n]) => { for (let i = 0; i < n; i++) deck.push(r); });
+  if (deck.length !== IDS.length) throw new Error('配役の数が人数と合いません');
+  const d = shuffle(deck, rng);
+  return Object.fromEntries(IDS.map((id, i) => [id, d[i]]));
+}
+
+export function newGame(seed) {
+  const rng = makeRng(seed);
+  const roles = deal(rng);
+  const knowledge = {};
+  IDS.forEach(id => {
+    knowledge[id] = { seer: [], medium: [], guard: [] };
+    if (roles[id] === 'wolf') knowledge[id].partners = IDS.filter(x => x !== id && roles[x] === 'wolf');
+  });
+  return {
+    version: 1,
+    phase: 'prologue',
+    day: 0,
+    roles,
+    status: Object.fromEntries(IDS.map(id => [id, { state: 'alive', day: 0 }])),
+    log: [],          // 公開ログ（探偵にも見える）
+    claims: [],       // 公開された名乗り出
+    votes: [],        // 公開された投票（棄権を含む）
+    knowledge,        // 本人だけの知識（コードが保存して毎回渡す）
+    memos: Object.fromEntries(IDS.map(id => [id, ''])),
+    secret: { nights: [], voteReasons: [] }, // 感想戦まで誰にも見せない
+    quietDays: 0,
+    talks: 0,
+    runoff: [],
+    winner: 'none',
+    nominations: [],
+    usage: { calls: 0, byKind: {}, promptTokens: 0, completionTokens: 0, cost: 0, retries: 0 },
+  };
+}
+
+export const alive = s => IDS.filter(id => s.status[id].state === 'alive');
+export const aliveWith = (s, role) => alive(s).filter(id => s.roles[id] === role);
+export const isWolf = (s, id) => s.roles[id] === 'wolf';
+
+export function winnerOf(s) {
+  const al = alive(s);
+  const w = al.filter(id => isWolf(s, id)).length;
+  if (w === 0) return 'village';
+  if (w >= al.length - w) return 'wolves';
+  return 'none';
+}
+
+// 投票を集計する。不正な票・欠けた票は棄権として扱う。
+export function tally(s, ballots, candidates = null) {
+  const al = alive(s);
+  const seen = new Set();
+  const counted = [];
+  const map = new Map((ballots || []).map(b => [b && b.voter, b]));
+  for (const voter of al) {
+    const b = map.get(voter);
+    let target = b && b.target;
+    let ok = !!target && target !== voter && al.includes(target);
+    if (ok && candidates && candidates.length) ok = candidates.includes(target);
+    if (seen.has(voter)) ok = false;
+    seen.add(voter);
+    counted.push({ voter, target: ok ? target : null, reason: (b && b.reason) || '' });
+  }
+  const t = {};
+  counted.forEach(b => { if (b.target) t[b.target] = (t[b.target] || 0) + 1; });
+  const max = Math.max(0, ...Object.values(t));
+  const lead = max > 0 ? Object.keys(t).filter(k => t[k] === max) : [];
+  return { ballots: counted, tally: t, lead };
+}
+
+// 投票結果を反映する。戻り値で次に何が起きるかを返す。
+export function applyVote(s, ballots) {
+  const round = s.runoff.length ? 2 : 1;
+  const r = tally(s, ballots, s.runoff.length ? s.runoff : null);
+  r.ballots.forEach(b => {
+    s.votes.push({ day: s.day, round, voter: b.voter, target: b.target });
+    s.secret.voteReasons.push({ day: s.day, round, voter: b.voter, target: b.target, reason: b.reason });
+  });
+  if (r.lead.length === 1) {
+    const target = r.lead[0];
+    s.status[target] = { state: 'exiled', day: s.day };
+    s.runoff = [];
+    s.winner = winnerOf(s);
+    s.phase = s.winner === 'none' ? 'night' : 'ended';
+    return { kind: 'exile', target, ...r, round };
+  }
+  if (round === 1 && r.lead.length > 1) {
+    s.runoff = r.lead;
+    s.phase = 'revote';
+    return { kind: 'runoff', candidates: r.lead, ...r, round };
+  }
+  // 決選でも同数、または全員棄権
+  s.runoff = [];
+  s.phase = 'night';
+  return { kind: 'no_exile', ...r, round };
+}
+
+// 夜の行動の検証。不正な対象は、占い・襲撃はランダムな正しい対象に置き換え、護衛は無効にする。
+export function sanitizeNight(s, acts, first, rng = makeRng()) {
+  const al = alive(s);
+  const out = { attack: '', guard: '', divine: '', fixed: [] };
+  const seer = aliveWith(s, 'seer')[0];
+  const guard = aliveWith(s, 'guard')[0];
+  const wolves = aliveWith(s, 'wolf');
+  if (seer) {
+    const seen = s.knowledge[seer].seer.map(x => x.target);
+    const okD = t => t && al.includes(t) && t !== seer && !seen.includes(t);
+    if (okD(acts.divine)) out.divine = acts.divine;
+    else {
+      const c = al.filter(okD);
+      out.divine = c.length ? c[rng(c.length)] : '';
+      out.fixed.push('divine');
+    }
+  }
+  if (!first) {
+    if (wolves.length) {
+      const okA = t => t && al.includes(t) && !isWolf(s, t);
+      if (okA(acts.attack)) out.attack = acts.attack;
+      else {
+        const c = al.filter(okA);
+        out.attack = c.length ? c[rng(c.length)] : '';
+        out.fixed.push('attack');
+      }
+    }
+    if (guard) {
+      if (acts.guard && al.includes(acts.guard) && acts.guard !== guard) out.guard = acts.guard;
+      else out.fixed.push('guard');
+    }
+  }
+  return out;
+}
+
+// 夜を解決して朝にする。本人だけの結果は knowledge に保存する。
+export function resolveNight(s, acts, first, extra = {}) {
+  const day = s.day + 1;
+  const seer = aliveWith(s, 'seer')[0];
+  const guard = aliveWith(s, 'guard')[0];
+  const medium = aliveWith(s, 'medium')[0];
+  let killed = '';
+  if (!first) {
+    const guarded = !!guard && !!acts.guard && acts.guard === acts.attack;
+    if (guard && acts.guard) s.knowledge[guard].guard.push({ day: s.day, target: acts.guard, success: guarded });
+    if (acts.attack && !guarded) {
+      killed = acts.attack;
+      s.status[killed] = { state: 'killed', day };
+    }
+  }
+  if (seer && acts.divine) s.knowledge[seer].seer.push({ day: s.day, target: acts.divine, wolf: isWolf(s, acts.divine) });
+  const ex = IDS.find(id => s.status[id].state === 'exiled' && s.status[id].day === s.day);
+  if (medium && ex && !first) s.knowledge[medium].medium.push({ day: s.day, target: ex, wolf: isWolf(s, ex) });
+  s.secret.nights.push({ day: s.day, ...acts, killed, ...extra });
+  s.quietDays = first ? 0 : (killed || ex ? 0 : s.quietDays + 1);
+  s.day = day;
+  s.talks = 0;
+  s.runoff = [];
+  let w = first ? 'none' : winnerOf(s);
+  if (w === 'none' && s.quietDays >= 3) w = 'draw';
+  s.winner = w;
+  s.phase = w === 'none' ? 'day' : 'ended';
+  return { day, killed, winner: w };
+}
+
+// 名乗り出を記録する。村人・役職者が自分以外の役職を名乗るのはルール違反として拒否する。
+export function canClaim(s, who, role) {
+  const real = s.roles[who];
+  if (real === 'wolf' || real === 'madman') return role !== 'wolf' && role !== 'madman';
+  return role === real; // 人間側は本当の役職しか名乗れない（村人が「村人です」と言うのは可）
+}
+
+export function recordClaim(s, who, claim) {
+  const entry = { day: s.day, who, role: claim.role, results: (claim.results || []).slice(0, 10) };
+  s.claims.push(entry);
+  return entry;
+}
+
+// 探偵の指名
+export function nominate(s, target) {
+  const day = Math.max(1, s.day);
+  if (s.nominations.length >= 2) return null;
+  if (s.nominations.some(n => n.target === target)) return null;
+  if (!IDS.includes(target)) return null;
+  const n = { day, target, points: pointsFor(day) };
+  s.nominations.push(n);
+  return n;
+}
+
+export function detectiveResult(s) {
+  const list = s.nominations.map(n => {
+    const ok = isWolf(s, n.target);
+    return { ...n, correct: ok, score: ok ? n.points : -n.points };
+  });
+  const c = list.filter(x => x.correct).length;
+  const w = list.length - c;
+  const total = list.reduce((a, x) => a + x.score, 0);
+  const result = c === 2 ? '完全解決' : c === 1 && w === 0 ? '部分解決' : c === 1 && w === 1 ? '一部誤認'
+    : c === 0 && w === 0 ? '未解決' : w === 1 ? '誤認' : '完全誤認';
+  return { list, total, result };
+}

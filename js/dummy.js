@@ -1,0 +1,94 @@
+// ダミー応答。AI を呼ばずに進行・画面・検査をテストするためのもの。
+// 実際の AI に渡るプロンプトとは別に、meta（本人の役職など）から応答を作る。
+// わざと時々ルール違反の応答を返し、作り直しの仕組みも試す。
+import { NAME, addressOf } from './data.js';
+import { makeRng } from './engine.js';
+
+export function makeDummy(seed = 7, { errorRate = 0.15 } = {}) {
+  const rng = makeRng(seed);
+  const pick = a => a[rng(a.length)];
+  const chance = p => rng(1000) < p * 1000;
+
+  const OPEN = {
+    kuroda: t => `${t}の先ほどの言い方には、少し引っかかるところがありますね。理由を説明していただけますか。`,
+    misaki: t => `${t}、さっきちょっと目をそらしたよね……気のせいかな。`,
+    ren: t => `${t}って、話をまとめるのが早すぎない？　俺はそこが気になるんだよね。`,
+    aya: t => `${t}は、皆さんの意見に合わせてばかりに見えます。ご自分の考えを聞かせてもらえませんか。`,
+    todo: t => `${t}、はっきり言ってくれ。誰を疑ってるんだ！`,
+    yuto: t => `${t}の理屈は筋が通っていませんよね？　根拠を示してください。`,
+    yui: t => `${t}、さっきと言ってること違くない？`,
+    tachibana: t => `${t}の発言は、事実と推測が混ざっています。どこまでが見たことか、分けて話していただけますか。`,
+    ishida: t => `${t}、少し落ち着きましょう。焦っているように見えますな。`,
+  };
+  const GEST = ['腕を組んで', '小さく息をついて', '少し身を乗り出して', '視線を落としたまま', ''];
+
+  return async meta => {
+    const { kind, attempt } = meta;
+    const others = (meta.alive || []).filter(x => x !== meta.id);
+
+    if (kind === 'director') {
+      return { speakers: (meta.alive || []).slice(0, meta.n).map(id => ({ id, topic: '具体的な疑いを述べる' })) };
+    }
+
+    if (kind === 'speech') {
+      const id = meta.id;
+      const role = meta.role;
+      const k = meta.knowledge || {};
+      const claimed = (meta.claimed || []).length > 0;
+      const res = (r, rr) => `${addressOf(id, r.target)}は${r.wolf ? '人狼でした' : '人狼ではありませんでした'}`;
+      // 本物の占い師：1日目に名乗り出る
+      if (role === 'seer' && meta.mode !== 'last_words' && (!claimed && meta.day >= 1 || (meta.unreported || []).length)) {
+        const list = (claimed ? meta.unreported : k.seer) || [];
+        let speech = `私は占い師です。` + list.map(r => `${r.day === 0 ? '初夜' : '昨夜'}、${res(r)}`).join('。') + '。';
+        if (attempt === 0 && chance(errorRate * 2)) speech = speech.replace('人狼ではありませんでした', 'シロでした');
+        if (attempt === 0 && chance(errorRate)) speech = '私は占い師です。結果はあとで話します。'; // 言いそびれ
+        return { gesture: '静かに手を挙げて', speech, claim: { role: 'seer', results: [] }, memo: '占い師だと名乗った。結果を毎朝伝える。' };
+      }
+      if (role === 'medium' && meta.mode !== 'last_words' && (k.medium || []).length && (!claimed || (meta.unreported || []).length)) {
+        const list = (claimed ? meta.unreported : k.medium) || [];
+        return { gesture: '', speech: `私は霊媒師です。` + list.map(r => `昨日追放された${res(r)}`).join('。') + '。', claim: { role: 'medium', results: [] }, memo: '霊媒師だと名乗った。' };
+      }
+      // 人狼の一人が1日目に占い師を偽る（狂人も時々）
+      if ((role === 'wolf' || role === 'madman') && meta.day === 1 && !claimed && chance(role === 'wolf' ? 0.35 : 0.3) && meta.mode === 'discussion') {
+        const t = pick(others);
+        return { gesture: '少し遅れて', speech: `待ってください。私も占い師です。初夜、${addressOf(id, t)}を占いましたが、人狼ではありませんでした。`, claim: { role: 'seer', results: [{ target: t, wolf: false }] }, memo: '占い師を偽って名乗った。' };
+      }
+      // 村人が役職を偽ろうとする（ルール違反の試験）
+      if (role === 'villager' && attempt === 0 && chance(errorRate / 2)) {
+        return { gesture: '', speech: '実は私が霊媒師です。', claim: { role: 'medium', results: [] }, memo: '' };
+      }
+      if (meta.mode === 'last_words') return { gesture: '振り返って', speech: '皆さん、どうか冷静に。……後はお願いします。', claim: null, memo: '' };
+      if (meta.mode === 'defense') return { gesture: '首を振って', speech: `私を追放しても何も解決しません。${addressOf(id, pick(meta.candidates.filter(x => x !== id)))}の発言を思い出してください。`, claim: null, memo: '' };
+      const t = pick(others);
+      let speech = OPEN[id](addressOf(id, t));
+      if (attempt === 0 && chance(errorRate)) speech = speech.replace(addressOf(id, t), NAME[t] + (id === 'todo' ? 'さん' : '君'));
+      return { gesture: pick(GEST), speech, claim: null, memo: `${NAME[t]}が気になる。` };
+    }
+
+    if (kind === 'vote') {
+      const cands = (meta.runoff && meta.runoff.length ? meta.runoff : meta.alive).filter(x => x !== meta.id);
+      let c = cands;
+      if (meta.role === 'wolf') c = cands.filter(x => meta.roles[x] !== 'wolf');
+      if (!c.length) c = cands;
+      if (attempt === 0 && chance(errorRate / 3)) return { target: 'nobody', reason: '' }; // 不正票（棄権扱いの試験）
+      const t = pick(c);
+      return { target: t, reason: `${NAME[t]}の今日の発言に矛盾があったから。`, memo: `${NAME[t]}に投票した。` };
+    }
+
+    if (kind === 'night_wolves') {
+      const c = meta.alive.filter(x => meta.roles[x] !== 'wolf');
+      const t = pick(c);
+      return { attack: meta.first ? '' : t, talk: `${NAME[t]}は鋭いので今夜狙う、と相談した。`, memos: Object.fromEntries(meta.wolves.map(w => [w, `${NAME[t]}を襲った。`])) };
+    }
+    if (kind === 'night_seer') {
+      const seen = (meta.knowledge.seer || []).map(x => x.target);
+      const c = meta.alive.filter(x => x !== meta.id && !seen.includes(x));
+      return { divine: pick(c), memo: '占う人を選んだ。' };
+    }
+    if (kind === 'night_guard') return { guard: pick(meta.alive.filter(x => x !== meta.id)), memo: '守る人を選んだ。' };
+    if (kind === 'gm') return { answer: '探偵様、良いご質問でございます。ルールの範囲でお答えしますと、占い師が知るのは「人狼かどうか」だけでございます。' };
+    if (kind === 'summary') return { lines: ['（ダミー）総括です。1日目の投票が流れを決めました。', '（ダミー）人狼側の好手は、占い師を偽ったことでございます。'] };
+    if (kind === 'aftertalk') return { lines: [{ who: 'ishida', text: '（ダミー）いやあ、あの場面は私も迷いましたよ。' }] };
+    return {};
+  };
+}

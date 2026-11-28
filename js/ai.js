@@ -1,0 +1,161 @@
+// AI 接続。どの接続先も OpenAI 互換の chat/completions を叩く。
+// provider: 'dummy' | 'openrouter' | 'custom'（自分のキー・任意のURL） | 'ollama'
+
+const OR_BASE = 'https://openrouter.ai/api/v1';
+
+export const DEFAULT_SETTINGS = {
+  provider: 'dummy',
+  model: '', // 遊ぶ人が選ぶ
+  customUrl: 'https://openrouter.ai/api/v1/chat/completions',
+  customKey: '',
+  ollamaUrl: 'http://localhost:11434/v1/chat/completions',
+  ollamaModel: 'qwen2.5:7b',
+  keyStore: 'local', // 'local' | 'session'
+  speakersPerRound: 4,
+  director: 'code', // 'code'（呼び出しを節約）| 'ai'
+  temperature: 0.8,
+  showSecrets: false,
+};
+
+// ---------- キーの保存 ----------
+const KEY_NAME = 'jinro.orKey';
+export function loadKey() {
+  return sessionStorage.getItem(KEY_NAME) || localStorage.getItem(KEY_NAME) || '';
+}
+export function saveKey(key, where = 'local') {
+  localStorage.removeItem(KEY_NAME); sessionStorage.removeItem(KEY_NAME);
+  if (key) (where === 'session' ? sessionStorage : localStorage).setItem(KEY_NAME, key);
+}
+
+// ---------- OpenRouter OAuth PKCE ----------
+function b64url(buf) {
+  return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+export async function startLogin() {
+  const v = new Uint8Array(48); crypto.getRandomValues(v);
+  const verifier = b64url(v);
+  const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  const state = b64url(crypto.getRandomValues(new Uint8Array(16)));
+  sessionStorage.setItem('jinro.pkce', JSON.stringify({ verifier, state }));
+  const cb = location.origin + location.pathname;
+  const q = new URLSearchParams({
+    callback_url: cb, code_challenge: challenge, code_challenge_method: 'S256', state,
+    key_label: '洋館人狼事件', expiration: '30-days', limit: '5',
+  });
+  location.href = 'https://openrouter.ai/auth?' + q.toString();
+}
+// ページ読み込み時に呼ぶ。?code= があれば鍵に交換する。
+export async function finishLogin(where) {
+  const u = new URL(location.href);
+  const code = u.searchParams.get('code');
+  if (!code) return null;
+  const saved = JSON.parse(sessionStorage.getItem('jinro.pkce') || 'null');
+  u.searchParams.delete('code'); u.searchParams.delete('state');
+  history.replaceState(null, '', u.pathname + (u.search ? u.search : '') + u.hash);
+  if (!saved) throw new Error('ログイン情報が見つかりません。もう一度ログインしてください。');
+  const st = new URL(location.href).searchParams.get('state');
+  if (st && st !== saved.state) throw new Error('ログインの確認に失敗しました。');
+  const r = await fetch(OR_BASE + '/auth/keys', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code, code_verifier: saved.verifier, code_challenge_method: 'S256' }),
+  });
+  sessionStorage.removeItem('jinro.pkce');
+  if (!r.ok) throw new Error('キーの取得に失敗しました（' + r.status + '）');
+  const { key } = await r.json();
+  saveKey(key, where);
+  return key;
+}
+
+export async function listModels() {
+  const r = await fetch(OR_BASE + '/models');
+  if (!r.ok) throw new Error('モデル一覧を取得できませんでした');
+  const j = await r.json();
+  return (j.data || []).map(m => ({
+    id: m.id, name: m.name,
+    free: m.id.endsWith(':free') || (m.pricing && +m.pricing.prompt === 0 && +m.pricing.completion === 0),
+    prompt: m.pricing ? +m.pricing.prompt : 0, completion: m.pricing ? +m.pricing.completion : 0,
+    ctx: m.context_length,
+  })).sort((a, b) => (b.free - a.free) || a.id.localeCompare(b.id));
+}
+
+// ---------- 呼び出し ----------
+
+export class AI {
+  constructor(settings, { dummy, onCall } = {}) {
+    this.settings = { ...DEFAULT_SETTINGS, ...settings };
+    this.dummy = dummy;      // (meta) => object  ダミー応答
+    this.onCall = onCall;    // 呼び出しの記録（回数・費用・デバッグ表示）
+  }
+
+  endpoint() {
+    const s = this.settings;
+    if (s.provider === 'openrouter') return { url: OR_BASE + '/chat/completions', key: loadKey(), model: s.model };
+    if (s.provider === 'custom') return { url: s.customUrl, key: s.customKey, model: s.model };
+    if (s.provider === 'ollama') return { url: s.ollamaUrl, key: '', model: s.ollamaModel };
+    return null;
+  }
+
+  // messages を送って JSON を受け取る。壊れていたら1回だけ作り直しを頼む。
+  async json(kind, messages, meta = {}, { retries = 1 } = {}) {
+    let msgs = messages;
+    for (let i = 0; i <= retries; i++) {
+      const text = await this.raw(kind, msgs, meta, i);
+      const obj = parseJSON(text);
+      if (obj) return obj;
+      msgs = [...messages, { role: 'assistant', content: text }, { role: 'user', content: '指定の JSON だけを、説明なしで返してください。' }];
+    }
+    return null;
+  }
+
+  async raw(kind, messages, meta, attempt = 0) {
+    const t0 = Date.now();
+    if (this.settings.provider === 'dummy') {
+      const obj = this.dummy ? await this.dummy({ kind, attempt, ...meta }) : {};
+      const text = JSON.stringify(obj);
+      this.onCall && this.onCall({ kind, messages, text, usage: { prompt_tokens: estTokens(messages), completion_tokens: estTokens(text) }, ms: Date.now() - t0, attempt, dummy: true });
+      return text;
+    }
+    const ep = this.endpoint();
+    if (ep.url.includes('openrouter.ai') && !ep.key) throw new Error('OpenRouter にログインしていません');
+    const body = { model: ep.model, messages, temperature: this.settings.temperature, response_format: { type: 'json_object' } };
+    if (ep.url.includes('openrouter.ai')) body.usage = { include: true };
+    let r = await this.post(ep, body);
+    if (r.status === 400) { delete body.response_format; r = await this.post(ep, body); } // JSON モード非対応のモデル
+    if (r.status === 429) {
+      await sleep(4000 + attempt * 4000);
+      r = await this.post(ep, body);
+    }
+    if (!r.ok) {
+      let msg = '';
+      try { msg = (await r.json()).error?.message || ''; } catch { /* */ }
+      throw new Error(`AIの呼び出しに失敗しました（${r.status}）${msg ? '：' + msg : ''}`);
+    }
+    const j = await r.json();
+    const text = j.choices?.[0]?.message?.content || '';
+    this.onCall && this.onCall({ kind, messages, text, usage: j.usage || { prompt_tokens: estTokens(messages), completion_tokens: estTokens(text) }, ms: Date.now() - t0, attempt });
+    return text;
+  }
+
+  post(ep, body) {
+    const h = { 'Content-Type': 'application/json' };
+    if (ep.key) h.Authorization = 'Bearer ' + ep.key;
+    if (ep.url.includes('openrouter.ai')) { h['HTTP-Referer'] = location.origin + location.pathname; h['X-Title'] = '洋館人狼事件'; }
+    return fetch(ep.url, { method: 'POST', headers: h, body: JSON.stringify(body) });
+  }
+}
+
+export function parseJSON(text) {
+  if (!text) return null;
+  let t = String(text).replace(/^```(?:json)?/m, '').replace(/```\s*$/m, '');
+  // 思考タグを持つモデル対策
+  t = t.replace(/<think>[\s\S]*?<\/think>/g, '');
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a < 0 || b <= a) return null;
+  try { return JSON.parse(t.slice(a, b + 1)); } catch { return null; }
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+export function estTokens(x) {
+  const s = typeof x === 'string' ? x : JSON.stringify(x);
+  return Math.ceil(s.length / 1.6); // 日本語はおおよそ1.5〜2文字で1トークン
+}

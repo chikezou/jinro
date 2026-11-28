@@ -1,0 +1,430 @@
+// 進行役。コードが段階を決め、必要なときだけ AI を呼ぶ。
+import { NAME, ROLES, BANNED, BANNED_RE, PLAYERS, byId, addressOf } from './data.js';
+import * as E from './engine.js';
+import * as P from './prompts.js';
+import * as S from './script.js';
+
+const SAVE = 'jinro.save.v1';
+const SUFFIX = ['さん', '君', 'くん', '様', 'ちゃん'];
+
+export class Game {
+  constructor(ai, { onUpdate, storage = globalThis.localStorage, rng } = {}) {
+    this.ai = ai;
+    this.onUpdate = onUpdate || (() => {});
+    this.storage = storage;
+    this.rng = rng || E.makeRng();
+    this.busy = false;
+    this.s = null;
+    this.calls = []; // デバッグ用（保存しない）
+    ai.onCall = c => this.recordCall(c);
+  }
+
+  // ---------- 保存 ----------
+  load() {
+    try { const t = this.storage && this.storage.getItem(SAVE); this.s = t ? JSON.parse(t) : null; } catch { this.s = null; }
+    return this.s;
+  }
+  save() { try { this.storage && this.storage.setItem(SAVE, JSON.stringify(this.s)); } catch { /* 容量超過など */ } }
+  clear() { this.s = null; this.storage && this.storage.removeItem(SAVE); this.onUpdate(); }
+
+  recordCall(c) {
+    this.calls.push({ ...c, day: this.s?.day, t: Date.now() });
+    if (this.calls.length > 300) this.calls.shift();
+    if (!this.s) return;
+    const u = this.s.usage;
+    u.calls++;
+    u.byKind[c.kind] = (u.byKind[c.kind] || 0) + 1;
+    u.promptTokens += c.usage?.prompt_tokens || 0;
+    u.completionTokens += c.usage?.completion_tokens || 0;
+    u.cost += c.usage?.cost || 0;
+    if (c.attempt) u.retries++;
+    u.perDay = u.perDay || {};
+    u.perDay[this.s.day] = (u.perDay[this.s.day] || 0) + 1;
+  }
+
+  push(entries, tag) {
+    entries.forEach(e => this.s.log.push({ day: this.s.day, tag: tag || P.phaseLabel(this.s), ...e }));
+    this.save();
+    this.onUpdate();
+  }
+  header(text) { this.push([{ type: 'system', text }]); }
+
+  async run(fn) {
+    if (this.busy) return;
+    this.busy = true; this.error = null; this.onUpdate();
+    try { await fn(); } catch (e) { this.error = e.message || String(e); console.error(e); }
+    this.busy = false; this.save(); this.onUpdate();
+  }
+
+  // ---------- 段階 ----------
+  start(seed) {
+    this.s = E.newGame(seed);
+    this.calls = [];
+    this.header('プロローグ');
+    this.push(S.PROLOGUE, 'プロローグ');
+  }
+
+  // 次に押せるボタン
+  actions() {
+    const s = this.s;
+    if (!s) return ['start'];
+    if (s.phase === 'prologue') return ['night0'];
+    if (s.phase === 'night0') return [s.pendingNight ? 'morning' : 'night0'];
+    if (s.phase === 'day') return ['talk', 'vote'];
+    if (s.phase === 'vote' || s.phase === 'revote') return ['vote'];
+    if (s.phase === 'night') return [s.pendingNight ? 'morning' : 'night'];
+    if (s.phase === 'ended') return s.revealed ? ['aftertalk'] : ['reveal'];
+    return [];
+  }
+
+  // 初夜：占い師だけが動く（襲撃・護衛なし）
+  night0() {
+    return this.run(async () => {
+      const s = this.s;
+      if (s.phase !== 'night0') { s.phase = 'night0'; this.header('初夜'); this.push(S.NIGHT0, '初夜'); }
+      s.pendingNight = await this.nightActions(true);
+    });
+  }
+
+  morning() {
+    return this.run(async () => {
+      const s = this.s;
+      const first = s.phase === 'night0';
+      if (!s.pendingNight) s.pendingNight = await this.nightActions(first);
+      const acts = s.pendingNight;
+      const r = E.resolveNight(s, acts, first, { talk: acts.talk || '' });
+      delete s.pendingNight;
+      this.header(`${s.day}日目・朝`);
+      this.push(S.morningLines(s.day, r.killed, first), `${s.day}日目・朝`);
+      if (s.winner !== 'none') this.header('事件終了');
+    });
+  }
+
+  // 議論を1巡進める
+  talk() {
+    return this.run(async () => {
+      const s = this.s;
+      if (s.phase !== 'day') return;
+      s.talks++;
+      const tag = `${s.day}日目・議論`;
+      if (s.talks === 1) this.header(tag);
+      const plan = await this.plan();
+      for (const sp of plan) {
+        if (s.status[sp.id]?.state !== 'alive') continue;
+        await this.speak(sp.id, { topic: sp.topic, mode: 'discussion' }, tag);
+      }
+      if (s.talks >= 3) this.push([S.voteNudge(s.talks + s.day)], tag);
+    });
+  }
+
+  // 次の発言者と論点
+  async plan() {
+    const s = this.s;
+    const n = Math.max(2, Math.min(6, this.ai.settings.speakersPerRound || 4));
+    const al = E.alive(s);
+    const spoken = {};
+    s.log.filter(e => e.day === s.day && e.type === 'speech').forEach(e => { spoken[e.who] = (spoken[e.who] || 0) + 1; });
+    // 朝の最初の巡では、占い師・霊媒師を名乗っている人（本物も偽者も）に結果を尋ねる
+    const reporters = s.talks === 1 && s.day >= 2
+      ? al.filter(id => s.claims.some(c => c.who === id && (c.role === 'seer' || c.role === 'medium')))
+      : [];
+    const forced = [...new Set([...reporters, ...this.pendingReports()])]
+      .map(id => ({ id, topic: '皆から昨夜の結果を尋ねられた。名乗り出ている役職として、新しい結果を報告する' }));
+
+    let picks = [];
+    if (this.ai.settings.director === 'ai') {
+      const obj = await this.ai.json('director', P.directorMessages(s, n, spoken), { alive: al, n, spoken });
+      picks = ((obj && obj.speakers) || []).filter(x => x && al.includes(x.id)).map(x => ({ id: x.id, topic: String(x.topic || '').slice(0, 60) }));
+    }
+    if (!picks.length) picks = this.codePlan(n, spoken);
+    const out = [...forced];
+    picks.forEach(p => { if (!out.some(o => o.id === p.id)) out.push(p); });
+    return out.slice(0, Math.max(n, forced.length));
+  }
+
+  // 進行役をAIに頼まない場合：発言が少ない人と、直前に名指しされた人を優先
+  codePlan(n, spoken) {
+    const s = this.s;
+    const al = E.alive(s);
+    const recent = s.log.filter(e => e.day === s.day && e.type === 'speech').slice(-4);
+    const named = new Set();
+    recent.forEach(e => al.forEach(id => { if (id !== e.who && e.text.includes(NAME[id])) named.add(id); }));
+    const last = recent.length ? recent[recent.length - 1].who : '';
+    const score = id => (spoken[id] || 0) * 10 - (named.has(id) ? 15 : 0) + this.rng(7) + (id === last ? 100 : 0);
+    const order = al.slice().sort((a, b) => score(a) - score(b));
+    const killed = E.IDS.find(id => s.status[id].state === 'killed' && s.status[id].day === s.day);
+    const exiledY = E.IDS.find(id => s.status[id].state === 'exiled' && s.status[id].day === s.day - 1);
+    const topics = [];
+    if (s.talks === 1 && s.day === 1) topics.push('最初の一言。気になった人の具体的な言動を一つ挙げ、どう進めたいか提案する');
+    if (s.talks === 1 && killed) topics.push(`${NAME[killed]}が襲われたことについて、なぜ狙われたと思うかを話す`);
+    if (s.talks === 1 && exiledY) topics.push(`昨日${NAME[exiledY]}を追放した判断を振り返る`);
+    return order.slice(0, n).map((id, i) => ({
+      id,
+      topic: topics[i] || (named.has(id) ? '名指しされたことに答え、相手の言い分の弱いところを指摘する' : '直前までの発言に応じ、誰か一人への疑いか信頼を、具体的な根拠つきで述べる'),
+    }));
+  }
+
+  // 名乗り出ている本物の占い師・霊媒師で、まだ公表していない結果がある人
+  pendingReports() {
+    const s = this.s;
+    return E.alive(s).filter(id => this.unreported(id).length && s.claims.some(c => c.who === id && c.role === s.roles[id]));
+  }
+  unreported(id) {
+    const s = this.s;
+    const r = s.roles[id];
+    if (r !== 'seer' && r !== 'medium') return [];
+    const known = s.knowledge[id][r];
+    const said = s.claims.filter(c => c.who === id).flatMap(c => c.results || []).map(x => x.target);
+    return known.filter(k => !said.includes(k.target));
+  }
+
+  // 1人の発言（作り直しは1回まで）
+  async speak(id, opt, tag) {
+    const s = this.s;
+    const base = P.speechMessages(s, id, opt);
+    let msgs = base;
+    let obj = null, v = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      obj = await this.ai.json('speech', msgs, this.dummyMeta(id, opt));
+      v = this.checkSpeech(id, obj, opt);
+      if (v.ok) break;
+      s.usage.rejected = (s.usage.rejected || 0) + 1;
+      msgs = [...base, { role: 'assistant', content: JSON.stringify(obj) }, { role: 'user', content: '次の点を直して、JSON を作り直してください：\n- ' + v.problems.join('\n- ') }];
+    }
+    if (!v.ok) v = this.autoFix(id, obj, v);
+    if (!v.speech) return;
+    if (obj && typeof obj.memo === 'string') s.memos[id] = obj.memo.slice(0, 400);
+    const entries = [{ type: 'speech', who: id, text: v.speech, gesture: v.gesture || '' }];
+    if (v.claim) {
+      const c = E.recordClaim(s, id, v.claim);
+      entries.push({ type: 'claim', who: id, role: c.role, results: c.results });
+    }
+    this.push(entries, tag);
+  }
+
+  checkSpeech(id, obj, opt = {}) {
+    const s = this.s;
+    const problems = [];
+    if (!obj || typeof obj.speech !== 'string' || !obj.speech.trim()) return { ok: false, problems: ['speech が空です'] };
+    let speech = obj.speech.trim()
+      .replace(new RegExp('^' + NAME[id] + '\\s*[「:：]'), '').replace(/^「|」$/g, '').replace(/[（(][^）)]*[）)]/g, '').trim();
+    const gesture = String(obj.gesture || '').replace(/[「」]/g, '').trim().slice(0, 80);
+    const text = speech + ' ' + gesture;
+    const bad = BANNED.filter(w => text.includes(w));
+    BANNED_RE.forEach(re => { const m = text.match(re); if (m) bad.push(m[0]); });
+    if (bad.length) problems.push(`使ってはいけない言葉があります：${bad.join('、')}。普通の言い方にしてください`);
+    // 呼び方
+    E.IDS.filter(x => x !== id).forEach(x => {
+      const nm = NAME[x];
+      const want = addressOf(id, x);
+      SUFFIX.forEach(suf => {
+        const form = nm + suf;
+        if (speech.includes(form) && form !== want) problems.push(`「${form}」ではなく「${want}」と呼んでください`);
+      });
+      if (id === 'yui' && x === 'todo' && speech.includes('藤堂さん')) problems.push('父は「お父さん」と呼んでください');
+    });
+    // 名乗り出
+    let claim = null;
+    const role = s.roles[id];
+    if (obj.claim && obj.claim.role) {
+      const cr = normRole(obj.claim.role);
+      if (!cr || !E.canClaim(s, id, cr)) {
+        problems.push(role === 'villager' ? '村人は役職を偽れません。役職を名乗らずに話してください' : 'あなたはその役職を名乗れません');
+      } else {
+        claim = { role: cr, results: [] };
+        if (cr === role && (role === 'seer' || role === 'medium')) {
+          claim.results = s.knowledge[id][role].map(k => ({ target: k.target, wolf: k.wolf })); // 本物は真実だけを記録
+        } else if (cr === 'seer' || cr === 'medium') {
+          claim.results = (obj.claim.results || []).filter(r => r && E.IDS.includes(r.target) && r.target !== id).map(r => ({ target: r.target, wolf: !!r.wolf }));
+        }
+      }
+    }
+    // 本物が名乗っている（今名乗った）なら、未報告の結果を必ず言う
+    const claimedNow = claim && claim.role === role;
+    const claimedBefore = s.claims.some(c => c.who === id && c.role === role);
+    if ((claimedNow || claimedBefore) && (role === 'seer' || role === 'medium') && opt.mode !== 'last_words') {
+      const need = claimedBefore ? this.unreported(id) : s.knowledge[id][role];
+      const miss = need.filter(k => !speech.includes(NAME[k.target]));
+      if (miss.length) problems.push(`まだ言っていない結果があります：${miss.map(k => `${NAME[k.target]}は${k.wolf ? '人狼だった' : '人狼ではなかった'}`).join('、')}。台詞の中ではっきり伝えてください`);
+      if (!miss.length && need.length) claim = { role, results: s.knowledge[id][role].map(k => ({ target: k.target, wolf: k.wolf })) };
+    }
+    // 名乗る前に能力の結果を漏らさない
+    if (!claim && !claimedBefore && ['seer', 'medium', 'guard'].includes(role) && /占った|占いの結果|霊媒の結果|守った|護衛した/.test(speech)) {
+      problems.push('名乗り出ていないのに、能力の結果を話しています。名乗り出るなら claim を書き、そうでなければ触れないでください');
+    }
+    if (role === 'wolf' && /私は人狼|俺は人狼|僕は人狼|私が人狼|俺が人狼|僕が人狼/.test(speech)) problems.push('人狼だと自白しないでください');
+    problems.splice(0, problems.length, ...new Set(problems));
+    if (speech.length > 220) speech = speech.slice(0, 220) + '…';
+    return { ok: problems.length === 0, problems, speech, gesture, claim };
+  }
+
+  // 作り直しても直らなかった場合の後始末
+  autoFix(id, obj, v) {
+    let speech = v.speech || '';
+    const repl = [['シロ', '人間'], ['クロ', '人狼'], ['確白', '人間だと確定した人'], ['グレー', 'まだ何も分かっていない人'], ['吊る', '追放する'], ['吊り', '追放'], ['吊ら', '追放さ'], ['吊っ', '追放し'], ['噛む', '襲う'], ['噛み', '襲撃'], ['噛ま', '襲わ'], ['噛ん', '襲っ'], ['騙り', '偽って名乗る人'], ['対抗', '同じ役職を名乗ったもう一人'], ['処刑', '追放'], ['カミングアウト', '名乗り出']];
+    repl.forEach(([a, b]) => { speech = speech.split(a).join(b); });
+    speech = speech.replace(/(?<![A-Za-z])CO(?![A-Za-z])/g, '名乗り出');
+    E.IDS.filter(x => x !== id).forEach(x => SUFFIX.forEach(suf => { speech = speech.split(NAME[x] + suf).join(addressOf(id, x)); }));
+    const illegal = v.problems.some(p => p.includes('名乗れません') || p.includes('偽れません') || p.includes('自白') || p.includes('能力の結果'));
+    if (illegal) return { speech: '', claim: null }; // ルール違反の発言は採用しない
+    const missing = v.problems.some(p => p.includes('まだ言っていない結果'));
+    if (missing) {
+      // 本物の結果は言いそびれさせない：コードが結果を付け足す
+      const r = this.s.roles[id];
+      const ks = this.s.knowledge[id][r];
+      const claimedBefore = this.s.claims.some(c => c.who === id && c.role === r);
+      const need = claimedBefore ? this.unreported(id) : ks;
+      const add = need.filter(k => !speech.includes(NAME[k.target])).map(k => `${addressOf(id, k.target)}は${k.wolf ? '人狼でした' : '人狼ではありませんでした'}`).join('。');
+      speech = (speech + ' ' + (r === 'seer' ? '占いの結果です。' : '霊媒の結果です。') + add + '。').trim();
+      return { speech, gesture: v.gesture, claim: { role: r, results: ks.map(k => ({ target: k.target, wolf: k.wolf })) } };
+    }
+    return { speech, gesture: v.gesture, claim: v.claim };
+  }
+
+  // 投票（決選投票を含む）
+  vote() {
+    return this.run(async () => {
+      const s = this.s;
+      const tag = `${s.day}日目・${s.phase === 'revote' ? '決選投票' : '投票'}`;
+      if (s.phase === 'day') { s.phase = 'vote'; this.header(`${s.day}日目・投票`); this.push(S.voteCall(), tag); }
+      const voters = E.alive(s);
+      const ballots = await pool(voters, 3, async id => {
+        const obj = await this.ai.json('vote', P.voteMessages(s, id), this.dummyMeta(id, { mode: 'vote' }));
+        if (obj && typeof obj.memo === 'string') s.memos[id] = obj.memo.slice(0, 400);
+        return { voter: id, target: obj && obj.target, reason: obj && String(obj.reason || '').slice(0, 200) };
+      });
+      const r = E.applyVote(s, ballots);
+      this.push(S.ballotLines(r), tag);
+      if (r.kind === 'exile') {
+        // 追放者は status 上もう生存していないが、最後の言葉だけは言わせる
+        await this.speak(r.target, { mode: 'last_words' }, tag);
+        this.push(S.exitLine(r.target), tag);
+        if (s.winner !== 'none') this.header('事件終了');
+      } else if (r.kind === 'runoff') {
+        this.header(`${s.day}日目・決選投票`);
+        for (const c of r.candidates) await this.speak(c, { mode: 'defense', candidates: r.candidates }, `${s.day}日目・決選投票`);
+      }
+    });
+  }
+
+  // 夜
+  night() {
+    return this.run(async () => {
+      const s = this.s;
+      if (!s.log.some(e => e.type === 'system' && e.text === `${s.day}日目・夜`)) {
+        this.header(`${s.day}日目・夜`);
+        this.push(S.NIGHT, `${s.day}日目・夜`);
+      }
+      s.pendingNight = await this.nightActions(false);
+    });
+  }
+
+  async nightActions(first) {
+    const s = this.s;
+    const wolves = E.aliveWith(s, 'wolf');
+    const seer = E.aliveWith(s, 'seer')[0];
+    const guard = E.aliveWith(s, 'guard')[0];
+    const jobs = [];
+    const acts = { attack: '', guard: '', divine: '', talk: '' };
+    if (wolves.length && !first) jobs.push((async () => {
+      const o = await this.ai.json('night_wolves', P.wolfMessages(s, wolves, first), { wolves, first, alive: E.alive(s), roles: s.roles });
+      if (o) {
+        acts.attack = o.attack || ''; acts.talk = String(o.talk || '').slice(0, 300);
+        if (o.memos) wolves.forEach(w => { if (typeof o.memos[w] === 'string') s.memos[w] = o.memos[w].slice(0, 400); });
+      }
+    })());
+    if (seer) jobs.push((async () => {
+      const o = await this.ai.json('night_seer', P.seerMessages(s, seer), this.dummyMeta(seer, { mode: 'divine' }));
+      if (o) { acts.divine = o.divine || ''; if (typeof o.memo === 'string') s.memos[seer] = o.memo.slice(0, 400); }
+    })());
+    if (guard && !first) jobs.push((async () => {
+      const o = await this.ai.json('night_guard', P.guardMessages(s, guard), this.dummyMeta(guard, { mode: 'guard' }));
+      if (o) { acts.guard = o.guard || ''; if (typeof o.memo === 'string') s.memos[guard] = o.memo.slice(0, 400); }
+    })());
+    await Promise.all(jobs);
+    const clean = E.sanitizeNight(s, acts, first, this.rng);
+    return { ...clean, talk: acts.talk };
+  }
+
+  // 終幕
+  reveal() {
+    return this.run(async () => {
+      const s = this.s;
+      const det = E.detectiveResult(s);
+      s.detective = det;
+      this.header('エピローグ');
+      this.push(S.endingLines(s, det), 'エピローグ');
+      const o = await this.ai.json('summary', P.summaryMessages(s), { kind: 'summary', state: s });
+      if (o && Array.isArray(o.lines)) {
+        this.header('GMの総括');
+        this.push(o.lines.slice(0, 8).map(t => ({ type: 'gm', text: String(t).replace(/^GM[「:：]?|」$/g, '') })), 'GMの総括');
+      }
+      this.header('種明かし');
+      this.push(S.revealLines(this.firstTime !== false), '種明かし');
+      s.revealed = true;
+      this.header('感想戦');
+    });
+  }
+
+  // 探偵 → GM（本編中）／出演者（感想戦）
+  ask(question) {
+    return this.run(async () => {
+      const s = this.s;
+      const q = String(question || '').trim().slice(0, 300);
+      if (!q) return;
+      if (s.revealed) {
+        const hist = s.log.filter(e => e.tag === '感想戦' && (e.type === 'speech' || e.type === 'detective')).slice(-12)
+          .map(e => e.type === 'detective' ? `探偵「${e.text}」` : `${NAME[e.who] || e.who}「${e.text}」`).join('\n');
+        this.push([{ type: 'detective', text: q }], '感想戦');
+        const o = await this.ai.json('aftertalk', P.aftertalkMessages(s, q, hist), { kind: 'aftertalk', q, state: s });
+        const lines = (o && Array.isArray(o.lines) ? o.lines : []).filter(l => l && l.text).slice(0, 5)
+          .map(l => (l.who === 'gm' ? { type: 'gm', text: l.text } : { type: 'speech', who: NAME[l.who] ? l.who : 'gm', text: l.text }));
+        this.push(lines.length ? lines : [{ type: 'gm', text: '……少々、言葉に詰まってしまいましたな。もう一度お尋ねいただけますか。' }], '感想戦');
+      } else {
+        this.push([{ type: 'detective', text: q }], 'GMへの質問');
+        const o = await this.ai.json('gm', P.gmMessages(s, q), { kind: 'gm', q });
+        this.push([{ type: 'gm', text: (o && o.answer) || '申し訳ございません、今はお答えしかねます。' }], 'GMへの質問');
+      }
+    });
+  }
+
+  nominate(target) {
+    const n = E.nominate(this.s, target);
+    if (n) { this.save(); this.onUpdate(); }
+    return n;
+  }
+
+  // ダミー応答のための情報（実際の AI には渡らない）
+  dummyMeta(id, opt) {
+    const s = this.s;
+    return {
+      id, mode: opt.mode, topic: opt.topic, role: s.roles[id], day: s.day, alive: E.alive(s), runoff: s.runoff,
+      knowledge: s.knowledge[id], claimed: s.claims.filter(c => c.who === id).map(c => c.role),
+      unreported: this.unreported(id), candidates: opt.candidates, roles: s.roles,
+    };
+  }
+}
+
+function normRole(r) {
+  r = String(r || '').trim().toLowerCase();
+  const m = { '占い師': 'seer', '霊媒師': 'medium', '狩人': 'guard', '村人': 'villager', '人狼': 'wolf', '狂人': 'madman' };
+  if (m[r]) return m[r];
+  if (/seer|fortune|diviner/.test(r)) return 'seer';
+  if (/medium/.test(r)) return 'medium';
+  if (/guard|hunter|knight/.test(r)) return 'guard';
+  if (/villager/.test(r)) return 'villager';
+  if (/wolf/.test(r)) return 'wolf';
+  if (/mad/.test(r)) return 'madman';
+  return '';
+}
+
+async function pool(items, n, fn) {
+  const out = new Array(items.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
+    while (i < items.length) { const k = i++; out[k] = await fn(items[k]); }
+  }));
+  return out;
+}
+
+export { NAME, ROLES, PLAYERS, byId };

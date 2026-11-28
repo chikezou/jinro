@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>洋館人狼事件</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>洋館人狼事件</h1>
+    <span id="phase" class="phase"></span>
+    <span class="spacer"></span>
+    <button type="button" id="btn-settings" class="ghost">設定</button>
+  </header>
+
+  <main>
+    <section id="story" aria-live="polite"></section>
+    <aside id="board"></aside>
+  </main>
+
+  <footer>
+    <div id="error" class="error" hidden></div>
+    <div id="controls"></div>
+    <form id="ask">
+      <input id="ask-input" type="text" maxlength="300" autocomplete="off">
+      <button type="submit">送る</button>
+    </form>
+  </footer>
+</div>
+
+<dialog id="settings">
+  <form method="dialog" id="settings-form">
+    <h2>設定</h2>
+
+    <fieldset>
+      <legend>AIの接続先</legend>
+      <label><input type="radio" name="provider" value="dummy"> ダミー（AIを呼ばない。動作確認用）</label>
+      <label><input type="radio" name="provider" value="openrouter"> OpenRouter にログインして使う</label>
+      <label><input type="radio" name="provider" value="custom"> 自分のキーを入力する（OpenAI 互換）</label>
+      <label><input type="radio" name="provider" value="ollama"> ローカルAI（Ollama など）</label>
+    </fieldset>
+
+    <fieldset data-for="openrouter">
+      <legend>OpenRouter</legend>
+      <p id="or-status" class="note"></p>
+      <div class="row">
+        <button type="button" id="or-login">ログイン</button>
+        <button type="button" id="or-logout" class="ghost">ログアウト</button>
+      </div>
+      <label>キーの保存先
+        <select name="keyStore">
+          <option value="local">このブラウザ（次回も使う）</option>
+          <option value="session">このタブだけ（閉じたら消える）</option>
+        </select>
+      </label>
+      <p class="note">キーはこのブラウザの中にだけ保存され、作者のサーバーには送られません。ログイン時に、キーの有効期限（30日）と利用上限（5ドル）が初期値として入ります。OpenRouter の画面で変えられます。</p>
+    </fieldset>
+
+    <fieldset data-for="openrouter custom">
+      <legend>モデル</legend>
+      <div class="row">
+        <input name="model" list="models" placeholder="例：google/gemini-2.5-flash" autocomplete="off">
+        <button type="button" id="load-models" class="ghost">一覧を取得</button>
+      </div>
+      <label><input type="checkbox" id="free-only" checked> 無料モデルだけ表示</label>
+      <datalist id="models"></datalist>
+      <p id="model-note" class="note">無料モデルは1日50回・1分20回まで（10ドル以上購入すると1日1000回）。1ゲームはおよそ100回です。</p>
+    </fieldset>
+
+    <fieldset data-for="custom">
+      <legend>自分のキー</legend>
+      <label>URL <input name="customUrl" type="url"></label>
+      <label>キー <input name="customKey" type="password" autocomplete="off"></label>
+    </fieldset>
+
+    <fieldset data-for="ollama">
+      <legend>ローカルAI</legend>
+      <label>URL <input name="ollamaUrl" type="url"></label>
+      <label>モデル <input name="ollamaModel"></label>
+      <p class="note">Ollama は、このページのアドレスからの接続を許可する設定（OLLAMA_ORIGINS）が必要です。</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>進行</legend>
+      <label>1巡で話す人数 <input name="speakersPerRound" type="number" min="2" max="6"></label>
+      <label>話す順番と論点を決める
+        <select name="director">
+          <option value="code">コードが決める（呼び出しを節約）</option>
+          <option value="ai">AIが決める（1巡ごとに1回多く呼ぶ）</option>
+        </select>
+      </label>
+      <label>初めて遊ぶ？
+        <select name="firstTime">
+          <option value="yes">はい</option>
+          <option value="no">いいえ</option>
+        </select>
+      </label>
+    </fieldset>
+
+    <fieldset>
+      <legend>開発者向け</legend>
+      <label><input type="checkbox" name="showSecrets"> 呼び出しの中身と秘密を表示する（ネタバレ）</label>
+      <div class="row">
+        <button type="button" id="new-game" class="danger">新しい事件を始める</button>
+      </div>
+    </fieldset>
+
+    <div class="row end">
+      <button value="close">閉じる</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="confirm">
+  <form method="dialog">
+    <p id="confirm-text"></p>
+    <div class="row end">
+      <button value="no" class="ghost">やめる</button>
+      <button value="yes" class="danger" id="confirm-yes">確定</button>
+    </div>
+  </form>
+</dialog>
+
+<script type="module" src="js/ui.js"></script>
+</body>
+</html>

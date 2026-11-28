@@ -1,0 +1,345 @@
+// 呼び出しごとのプロンプト組み立て。
+// 原則：その呼び出しの「本人」が知ってよい情報だけを入れる。
+//  - 進行役・GM：公開情報だけ
+//  - 人物：本人の設定・役職・知識・メモ ＋ 公開情報
+//  - 人狼の相談：人狼2人の知識・メモ ＋ 公開情報
+//  - 感想戦：すべて
+
+import { PLAYERS, EXTRAS, NAME, ROLES, RULES, TERMS, byId, publicProfile, addressOf } from './data.js';
+import { IDS, alive } from './engine.js';
+
+const roleName = r => ROLES[r] || r;
+const yesno = w => (w ? '人狼だった' : '人狼ではなかった');
+
+// ---------- 公開情報 ----------
+
+export function publicFacts(s) {
+  const lines = [];
+  lines.push(`現在：${s.day}日目（${phaseLabel(s)}）`);
+  lines.push('参加者：' + IDS.map(id => {
+    const st = s.status[id];
+    const tag = st.state === 'alive' ? '生存' : st.state === 'exiled' ? `${st.day}日目に追放` : `${st.day}日目の朝に死亡`;
+    return `${NAME[id]}(${id})=${tag}`;
+  }).join('、'));
+  lines.push('プロローグで脱出しようとしたハヤカワは死亡した（配役の対象外）。');
+  if (s.claims.length) {
+    lines.push('公開された名乗り出：');
+    s.claims.forEach(c => {
+      const res = (c.results || []).map(r => `${NAME[r.target]}は${yesno(r.wolf)}`).join('、');
+      lines.push(`- ${c.day}日目 ${NAME[c.who]}が「${roleName(c.role)}」だと名乗った${res ? '。結果：' + res : ''}`);
+    });
+  }
+  const days = [...new Set(s.votes.map(v => v.day))];
+  days.forEach(d => {
+    [1, 2].forEach(round => {
+      const vs = s.votes.filter(v => v.day === d && v.round === round);
+      if (!vs.length) return;
+      lines.push(`${d}日目の${round === 2 ? '決選投票' : '投票'}：` + vs.map(v => `${NAME[v.voter]}→${v.target ? NAME[v.target] : '棄権'}`).join('、'));
+    });
+  });
+  return lines.join('\n');
+}
+
+export function phaseLabel(s) {
+  return { prologue: 'プロローグ', night0: '初夜', day: '議論', vote: '投票', revote: '決選投票', night: '夜', ended: '終了' }[s.phase] || s.phase;
+}
+
+// 公開ログを文章にする。今日の分は全部、前日分は直近の発言だけ（トークン節約）。
+export function publicLog(s, { prevLines = 24, todayLines = 80 } = {}) {
+  const fmt = e => {
+    if (e.type === 'speech') return (e.gesture ? `（${NAME[e.who]}は${e.gesture}）\n` : '') + `${NAME[e.who]}「${e.text}」`;
+    if (e.type === 'gm') return `GM「${e.text}」`;
+    if (e.type === 'narration') return `（${e.text}）`;
+    return '';
+  };
+  const today = s.log.filter(e => e.day === s.day && e.type !== 'system').map(fmt).filter(Boolean);
+  const prev = s.log.filter(e => e.day === s.day - 1 && e.day > 0 && e.type !== 'system').map(fmt).filter(Boolean);
+  const out = [];
+  if (prev.length) {
+    out.push(`--- ${s.day - 1}日目の会話（後半） ---`);
+    out.push(...prev.slice(-prevLines));
+  }
+  out.push(`--- ${s.day}日目の会話 ---`);
+  out.push(...(today.length ? today.slice(-todayLines) : ['（まだ誰も話していない）']));
+  return out.join('\n');
+}
+
+// ---------- 人物 ----------
+
+function addressBook(id) {
+  return IDS.filter(x => x !== id).map(x => `${NAME[x]}→「${addressOf(id, x)}」`).join('、') + '、GM→「GM」';
+}
+
+function selfSheet(id) {
+  const p = byId(id);
+  return `あなたは${p.name}（${p.age}歳・${p.job}）。
+人柄：${p.persona}
+人間関係：${p.relations}（自分から言わない限り、他の人は知らない。今日まで話題にしていないなら、軽々しく明かさない）
+口調：${p.speech}
+呼び方（必ずこの形）：${addressBook(id)}
+外見：${p.look}`;
+}
+
+export function roleSheet(s, id) {
+  const r = s.roles[id];
+  const k = s.knowledge[id];
+  const myClaims = s.claims.filter(c => c.who === id);
+  const claimed = myClaims.length ? myClaims[myClaims.length - 1].role : null;
+  const L = [];
+  L.push(`あなたの役職：${roleName(r)}（これはあなただけが知っている）`);
+  if (r === 'villager') {
+    L.push('村人は役職を偽らない。占い師・霊媒師・狩人・人狼・狂人のどれも名乗らない（「私は村人です」と言うのはよい）。疑いや投票理由について迷うのは自由。');
+  }
+  if (r === 'seer') {
+    const res = k.seer.map(x => `${x.day === 0 ? '初夜' : x.day + '日目の夜'}に${NAME[x.target]}を占った→${yesno(x.wolf)}`);
+    L.push('あなたの占い結果（本物）：' + (res.length ? res.join('、') : 'まだない'));
+    L.push('名乗り出るかどうか、いつ名乗るかは自分で決めてよい。名乗り出る前は結果を口にしない。名乗り出たら、それまでの結果をすべて正直に言う。名乗り出た後は、毎朝新しい結果を必ず報告する（言いそびれない）。人狼だった結果は特に重要なので必ず伝える。');
+  }
+  if (r === 'medium') {
+    const res = k.medium.map(x => `${x.day}日目に追放された${NAME[x.target]}→${yesno(x.wolf)}`);
+    L.push('あなたの霊媒結果（本物）：' + (res.length ? res.join('、') : 'まだない'));
+    L.push('名乗り出る前は結果を口にしない。名乗り出たら結果をすべて正直に言い、その後も毎朝必ず報告する。');
+  }
+  if (r === 'guard') {
+    const res = k.guard.map(x => `${x.day === 0 ? '初夜' : x.day + '日目の夜'}に${NAME[x.target]}を守った${x.success ? '（襲撃を防いだ）' : ''}`);
+    L.push('あなたの護衛の記録：' + (res.length ? res.join('、') : 'まだない'));
+    L.push('狩人だと知られると狙われやすい。名乗るのは必要なときだけ。名乗り出る前は護衛のことを口にしない。');
+  }
+  if (r === 'wolf') {
+    L.push(`あなたは人狼。仲間の人狼は${(k.partners || []).map(x => NAME[x] + (s.status[x].state === 'alive' ? '' : '（もういない）')).join('、')}。狂人が誰かは知らない。`);
+    L.push('人間のふりをして生き残り、人間側を減らすのが目的。嘘をついてよい。占い師や霊媒師を偽って名乗るのもよい（偽るなら結果も作り、前に言ったことと矛盾させない）。仲間をかばいすぎて怪しまれないように。自分が人狼だとは絶対に言わない。');
+    const n = s.secret.nights.filter(x => x.attack).map(x => `${x.day}日目の夜に${NAME[x.attack]}を襲った`);
+    if (n.length) L.push('これまでの襲撃：' + n.join('、'));
+  }
+  if (r === 'madman') {
+    L.push('あなたは狂人。占われても人間と出る人間だが、人狼側の勝利を望んでいる。人狼が誰かは知らない。夜の能力はない。');
+    L.push('人間側を混乱させるのが目的。占い師や霊媒師を偽って名乗るのもよい（偽るなら結果も作り、矛盾させない）。自分が狂人だとは絶対に言わない。');
+  }
+  if (claimed) {
+    const mine = myClaims.flatMap(c => c.results || []).map(x => `${NAME[x.target]}→${yesno(x.wolf)}`);
+    L.push(`あなたは皆の前で「${roleName(claimed)}」だと名乗っている${mine.length ? '。公表した結果：' + mine.join('、') : ''}。言ったことと矛盾させない。`);
+  } else {
+    L.push('あなたはまだ役職を名乗っていない。');
+  }
+  return L.join('\n');
+}
+
+const COMMON = `舞台は現代の山奥の洋館。正体不明のGM（老紳士）に集められた10人が、命を懸けた人狼ゲームを強いられている。
+ルール：
+${RULES}
+
+${TERMS}
+
+議論の質：一般論（「怪しい人を探そう」など）だけで終わらせない。必ず誰かの具体的な発言・投票・態度を挙げて、自分の考えを言う。推理ミスや感情的な反論はあってよい。
+他人の役職・夜の行動・本人だけの結果を知っているかのように話さない。名乗っていない人を役職者だと決めつけない。
+探偵という観察者がいるが、その声は聞こえず、議論には関わらない。`;
+
+export function speechMessages(s, id, { topic = '', mode = 'discussion', candidates = [] } = {}) {
+  const p = byId(id);
+  const modeText = {
+    discussion: `今は${s.day}日目の議論。進行役からの論点：「${topic || '直前の発言に応じる'}」。この論点に沿って、あなたの番の発言を1回だけする。`,
+    defense: `今は${s.day}日目の決選投票の前。あなた（${p.name}）は${candidates.map(x => NAME[x]).join('と')}の同数で決選投票の候補になった。追放されないように1回だけ弁明する。`,
+    last_words: `あなたは投票で洋館から追放されることになった。最後の言葉を1回だけ言う（嘘や告白も可。反論や抵抗はもうしない）。`,
+  }[mode];
+  const system = `${COMMON}
+
+${selfSheet(id)}
+
+${roleSheet(s, id)}
+
+あなたのメモ（自分しか読めない。前回までのあなたの考え）：
+${s.memos[id] || '（まだない）'}
+
+返答は次の JSON だけ。説明や前置きは書かない。
+{
+  "gesture": "発言の前の表情・仕草（短く。外から見えることだけ。心の声は書かない。なければ空文字）",
+  "speech": "台詞の中身だけ（かぎかっこや名前は付けない。1〜3文、120字まで）",
+  "claim": null または {"role": "seer|medium|guard|villager", "results": [{"target": "人物id", "wolf": true/false}]},
+  "memo": "自分用メモの更新版（知っていること・疑い・次の方針。200字まで）"
+}
+claim はこの発言ではっきり「私は〇〇です」と名乗るときだけ書く（結果を報告するときも、名乗っている役職と結果を書く）。それ以外は null。
+人物id：${IDS.map(x => `${NAME[x]}=${x}`).join('、')}`;
+
+  const user = `【公開情報】
+${publicFacts(s)}
+
+【これまでの会話】
+${publicLog(s)}
+
+${modeText}`;
+  return [{ role: 'system', content: system }, { role: 'user', content: user }];
+}
+
+export function voteMessages(s, id) {
+  const cands = (s.runoff.length ? s.runoff : alive(s)).filter(x => x !== id);
+  const system = `${COMMON}
+
+${selfSheet(id)}
+
+${roleSheet(s, id)}
+
+あなたのメモ：
+${s.memos[id] || '（まだない）'}
+
+今は${s.day}日目の${s.runoff.length ? '決選投票' : '投票'}。追放したい1人に投票する。投票先は：${cands.map(x => `${NAME[x]}=${x}`).join('、')}。
+理由は「なんとなく」ではなく、今日の会話の具体的な発言や態度を根拠にする（本当の理由。人狼なら本音でよい。これは本人しか見ない）。
+返答は JSON だけ：{"target": "人物id", "reason": "本当の理由（80字まで）", "memo": "メモの更新版（200字まで）"}`;
+  const user = `【公開情報】
+${publicFacts(s)}
+
+【これまでの会話】
+${publicLog(s)}`;
+  return [{ role: 'system', content: system }, { role: 'user', content: user }];
+}
+
+// ---------- 夜 ----------
+
+export function wolfMessages(s, wolves, first) {
+  const others = alive(s).filter(x => !wolves.includes(x));
+  const sheets = wolves.map(w => `■ ${NAME[w]}（${w}）\n${byId(w).persona}\nメモ：${s.memos[w] || '（なし）'}`).join('\n\n');
+  const system = `${COMMON}
+
+これは夜の人狼の相談。生きている人狼は ${wolves.map(w => NAME[w]).join('と')}。狂人が誰かは知らない。
+${sheets}
+
+${first ? '今夜は初夜なので襲撃はできない。今後の方針だけ相談する。' : `今夜襲う1人を決める。対象：${others.map(x => `${NAME[x]}=${x}`).join('、')}。名乗り出た占い師・霊媒師、鋭い人、守られていそうな人などを考える。`}
+返答は JSON だけ：
+{"attack": ${first ? '""' : '"人物id"'}, "talk": "2人の相談の要約（誰が何を言ったか。150字まで）", "memos": {${wolves.map(w => `"${w}": "${NAME[w]}のメモの更新版"`).join(', ')}}}`;
+  const user = `【公開情報】
+${publicFacts(s)}
+
+【これまでの会話】
+${publicLog(s, { prevLines: 0, todayLines: 40 })}`;
+  return [{ role: 'system', content: system }, { role: 'user', content: user }];
+}
+
+export function seerMessages(s, id) {
+  const seen = s.knowledge[id].seer.map(x => x.target);
+  const cands = alive(s).filter(x => x !== id && !seen.includes(x));
+  const system = `${COMMON}
+
+${selfSheet(id)}
+
+${roleSheet(s, id)}
+
+あなたのメモ：
+${s.memos[id] || '（まだない）'}
+
+今は夜。占い師として、人狼かどうかを知りたい1人を選ぶ。候補：${cands.map(x => `${NAME[x]}=${x}`).join('、')}。
+返答は JSON だけ：{"divine": "人物id", "memo": "メモの更新版（200字まで）"}`;
+  const user = `【公開情報】
+${publicFacts(s)}
+
+【これまでの会話】
+${publicLog(s, { prevLines: 0, todayLines: 40 })}`;
+  return [{ role: 'system', content: system }, { role: 'user', content: user }];
+}
+
+export function guardMessages(s, id) {
+  const cands = alive(s).filter(x => x !== id);
+  const system = `${COMMON}
+
+${selfSheet(id)}
+
+${roleSheet(s, id)}
+
+あなたのメモ：
+${s.memos[id] || '（まだない）'}
+
+今は夜。狩人として、今夜人狼から守る1人を選ぶ（自分は守れない）。候補：${cands.map(x => `${NAME[x]}=${x}`).join('、')}。
+返答は JSON だけ：{"guard": "人物id", "memo": "メモの更新版（200字まで）"}`;
+  const user = `【公開情報】
+${publicFacts(s)}
+
+【これまでの会話】
+${publicLog(s, { prevLines: 0, todayLines: 40 })}`;
+  return [{ role: 'system', content: system }, { role: 'user', content: user }];
+}
+
+// ---------- 進行役 ----------
+
+export function directorMessages(s, n, spokenToday) {
+  const al = alive(s);
+  const counts = al.map(x => `${NAME[x]}(${x})=${spokenToday[x] || 0}回`).join('、');
+  const system = `あなたは議論の進行役（見えない編集者）。公開情報だけを見て、次に話す人と論点を決める。誰の役職も知らない。
+${TERMS}
+
+決め方：
+- 発言が少ない人を優先し、偏らせない。直前に名指しで質問された人がいれば、その人を先に。
+- 同じ論点を繰り返さない。2回話して結論が出ない論点は、別の論点に切り替えるか、多数決や代案で決着させる。
+- 論点は具体的に（誰の、どの発言・投票・名乗り出について話すか）。一般論にしない。
+- 名乗り出た占い師・霊媒師がいて、その日まだ結果を言っていなければ、最初にその人に結果を尋ねる流れにする。
+- 名乗っていない人に「あなたが〇〇ですか」と役職を当てにいく論点は作らない。
+返答は JSON だけ：{"speakers": [{"id": "人物id", "topic": "その人に話してほしい論点（40字まで）"}]}  （${n}人。生存者から選ぶ）`;
+  const user = `【公開情報】
+${publicFacts(s)}
+
+今日の発言回数：${counts}
+
+【これまでの会話】
+${publicLog(s)}`;
+  return [{ role: 'system', content: system }, { role: 'user', content: user }];
+}
+
+// ---------- GM ----------
+
+export function gmMessages(s, question) {
+  const system = `あなたはGM（老紳士）。${EXTRAS.gm.speech}
+あなたは配役も夜の行動も知らない立場として答える。ルールと公開された情報だけを語り、隠された情報を示唆しない。誰が怪しいか・どちらが有利かは言わない。
+探偵様の声は参加者には届かない。参加者への伝言を頼まれたら「探偵様のお声は皆様には届きません」と穏やかに伝える。
+${RULES}
+${TERMS}
+返答は JSON だけ：{"answer": "GMの返事（2〜4文）"}`;
+  const user = `【公開情報】
+${publicFacts(s)}
+
+探偵様の質問：${question}`;
+  return [{ role: 'system', content: system }, { role: 'user', content: user }];
+}
+
+// ---------- 終幕（全情報） ----------
+
+export function fullTruth(s) {
+  const L = [];
+  L.push('配役：' + IDS.map(id => `${NAME[id]}=${roleName(s.roles[id])}`).join('、'));
+  s.secret.nights.forEach(n => {
+    L.push(`${n.day === 0 ? '初夜' : n.day + '日目の夜'}：襲撃=${n.attack ? NAME[n.attack] : 'なし'}／護衛=${n.guard ? NAME[n.guard] : 'なし'}／占い=${n.divine ? NAME[n.divine] : 'なし'}／死者=${n.killed ? NAME[n.killed] : 'なし'}${n.talk ? '／人狼の相談：' + n.talk : ''}`);
+  });
+  s.secret.voteReasons.forEach(v => L.push(`${v.day}日目${v.round === 2 ? '決選' : ''} ${NAME[v.voter]}→${v.target ? NAME[v.target] : '棄権'}：${v.reason || '（理由なし）'}`));
+  IDS.forEach(id => L.push(`${NAME[id]}の最後のメモ：${s.memos[id] || '（なし）'}`));
+  return L.join('\n');
+}
+
+export function summaryMessages(s) {
+  const system = `あなたはGM（老紳士）。${EXTRAS.gm.speech}
+事件が終わった。探偵様に向けて総括をする。誰の判断が流れを変えたか、名場面を2〜3つ（実際の議論・投票から選ぶ）、人狼側と人間側それぞれの好手と失敗を語る。本編で伏せられていた事情（投票の本当の理由、夜の相談）も明かしてよい。
+${TERMS}（ただし今は終幕なので、配役を明かしてよい）
+返答は JSON だけ：{"lines": ["GMの台詞1", "GMの台詞2", "..."]}（4〜7行。各行は1〜3文）`;
+  const user = `【結果】勝者：${{ village: '人間側', wolves: '人狼側', draw: '引き分け' }[s.winner]}
+【真相】
+${fullTruth(s)}
+
+【公開情報】
+${publicFacts(s)}`;
+  return [{ role: 'system', content: system }, { role: 'user', content: user }];
+}
+
+export function aftertalkMessages(s, question, history) {
+  const cast = [...PLAYERS.map(p => `${p.name}(${p.id})：${p.actor} 役の口調：${p.speech}`), `ハヤカワ(hayakawa)：${EXTRAS.hayakawa.actor}`, `GM(gm)：${EXTRAS.gm.actor} 探偵は「探偵様」と呼ぶ。`].join('\n');
+  const system = `今は感想戦。人狼ゲームは、探偵様の観察眼を見定めるためにGMが用意した舞台で、参加者は全員俳優、誰も死んでいない。全員が役を降りて集まっている。
+探偵様の質問に、名指しされた人（いなければ関係の深い1〜3人）が俳優として答える。役柄の感情は少し残してよいが、本当の恐怖や恨みは持ち越さない。役職・夜の行動・投票の理由は正直に明かす。口調は役と同じ一人称と呼び方で、全体に柔らかく。
+出演者：
+${cast}
+返答は JSON だけ：{"lines": [{"who": "人物id", "text": "台詞"}]}（1〜4行）`;
+  const user = `【真相】
+${fullTruth(s)}
+
+【公開情報】
+${publicFacts(s)}
+
+【感想戦のこれまで】
+${history || '（まだない）'}
+
+探偵様の質問：${question}`;
+  return [{ role: 'system', content: system }, { role: 'user', content: user }];
+}
