@@ -11,6 +11,8 @@ import { HUMAN } from './data.js';
 
 const roleName = r => ROLES[r] || r;
 const yesno = w => (w ? '人狼だった' : '人狼ではなかった');
+// 名乗り出の結果1件を文にする（狩人は「守って襲撃を防いだ」）
+export const claimResult = (role, r) => (role === 'guard' ? `${NAME[r.target]}を守って襲撃を防いだ` : `${NAME[r.target]}は${yesno(r.wolf)}`);
 
 // ---------- 公開情報 ----------
 
@@ -26,7 +28,7 @@ export function publicFacts(s) {
   if (s.claims.length) {
     lines.push('公開された名乗り出：');
     s.claims.forEach(c => {
-      const res = (c.results || []).map(r => `${NAME[r.target]}は${yesno(r.wolf)}`).join('、');
+      const res = (c.results || []).map(r => claimResult(c.role, r)).join('、');
       lines.push(`- ${c.day}日目 ${NAME[c.who]}が「${roleName(c.role)}」だと名乗った${res ? '。結果：' + res : ''}`);
     });
   }
@@ -42,6 +44,8 @@ export function publicFacts(s) {
       : `- ${roleName(r)}を名乗ったのは${who.map(tag).join('と')}の${who.length}人（本物は1人だけ。${al.length < who.length ? '一部はもういない' : 'どちらかは偽者'}）`;
   });
   if (sum.length) lines.push('名乗り出の整理：\n' + sum.join('\n'));
+  const derived = derivedFacts(s);
+  if (derived.length) lines.push('ルールから言えること（推理の材料。名乗り出が本当かどうかは別に考える）：\n' + derived.join('\n'));
   const days = [...new Set(s.votes.map(v => v.day))];
   days.forEach(d => {
     [1, 2].forEach(round => {
@@ -51,6 +55,38 @@ export function publicFacts(s) {
     });
   });
   return lines.join('\n');
+}
+
+// 公開情報とルールから、コードが計算して言える結論（AI の推理力に頼らない）
+export function derivedFacts(s) {
+  const out = [];
+  idsOf(s).filter(id => s.status[id].state === 'killed').forEach(id => out.push(`- ${s.status[id].day}日目の朝に襲われた${NAME[id]}は、人狼ではない（人狼は人狼を襲えない）`));
+  // 2日目以降で誰も死ななかった朝（人狼は毎夜必ず襲うので、狩人が守り切った）
+  const quiet = [];
+  for (let d = 2; d <= s.day; d++) if (!idsOf(s).some(id => s.status[id].state === 'killed' && s.status[id].day === d)) quiet.push(d);
+  quiet.forEach(d => out.push(`- ${d}日目の朝は誰も死ななかった。人狼は毎夜必ず誰かを襲うので、狩人がその相手を守り切ったということ。狩人が守っていた相手は、人狼に狙われた人＝人狼ではない`));
+  for (const role of ['seer', 'medium']) {
+    const claimers = [...new Set(s.claims.filter(c => c.role === role).map(c => c.who))];
+    if (claimers.length < 2) continue;
+    const by = {};
+    s.claims.filter(c => c.role === role).forEach(c => (c.results || []).forEach(r => { (by[r.target] = by[r.target] || {})[c.who] = !!r.wolf; }));
+    Object.entries(by).forEach(([t, m]) => {
+      const ws = Object.entries(m);
+      if (ws.length < 2) return;
+      const names = ws.map(([x]) => NAME[x]).join('と');
+      const vals = new Set(ws.map(([, w]) => w));
+      if (vals.size === 1) {
+        const w = [...vals][0];
+        out.push(`- ${NAME[t]}：${roleName(role)}を名乗る${names}が、どちらも「${yesno(w)}」と言っている。どちらが本物でも${NAME[t]}は${w ? '人狼' : '人狼ではない（狂人の可能性だけ残る）'}。名乗った全員が偽者という例外を除く`);
+      } else {
+        out.push(`- ${NAME[t]}：${roleName(role)}を名乗る人の結果が割れている（${ws.map(([x, w]) => `${NAME[x]}は「${w ? '人狼' : '人狼ではない'}」`).join('、')}）。どちらかが嘘をついている`);
+      }
+    });
+  }
+  s.claims.filter(c => c.role === 'guard').forEach(c => (c.results || []).filter(r => r.guarded).forEach(r => {
+    out.push(`- 狩人を名乗る${NAME[c.who]}は、${NAME[r.target]}を守って襲撃を防いだと言っている${quiet.length ? `（実際に${quiet.join('・')}日目の朝は誰も死んでいない）` : '（ただし、2日目以降に誰も死ななかった朝はまだない。言っていることと事実が合わない）'}。${quiet.length ? `その狩人が本物なら、${NAME[r.target]}は人狼に狙われた人なので人狼ではない。疑うなら${NAME[r.target]}ではなく、${NAME[c.who]}が本物の狩人かどうか` : `${NAME[c.who]}の話には矛盾がある`}`);
+  }));
+  return [...new Set(out)];
 }
 
 export function phaseLabel(s) {
@@ -163,7 +199,7 @@ export function roleSheet(s, id) {
   if (r === 'guard') {
     const res = k.guard.map(x => `${x.day === 0 ? '初夜' : x.day + '日目の夜'}に${NAME[x.target]}を守った${x.success ? '（襲撃を防いだ）' : ''}`);
     L.push('あなたの護衛の記録：' + (res.length ? res.join('、') : 'まだない'));
-    L.push('狩人だと知られると狙われやすい。名乗るのは必要なときだけ。名乗り出る前は護衛のことを口にしない。');
+    L.push('狩人だと知られると狙われやすい。名乗るのは必要なときだけ。名乗り出る前は護衛のことを口にしない。名乗るときは、守って襲撃を防いだ相手がいればそれも伝える（その人は人狼ではない証拠になる）。');
   }
   if (r === 'wolf') {
     L.push(`あなたは人狼。仲間の人狼は${(k.partners || []).map(x => NAME[x] + (s.status[x].state === 'alive' ? '' : '（もういない）')).join('、')}。狂人が誰かは知らない。`);
@@ -234,7 +270,7 @@ ${s.memos[id] || '（まだない）'}
   "gesture": "発言の前の表情・仕草（短く。外から見えることだけ。心の声は書かない。なければ空文字）",
   "face": "顔の表情を1つ：normal（ふつう）/ smile（笑顔）/ angry（怒り）/ sad（悲しみ）/ surprised（驚き）/ thinking（考え中）/ worried（不安）",
   "speech": "台詞の中身だけ（かぎかっこや名前は付けない。1〜3文、120字まで。相づちや仲裁の言葉だけで終わらせず、毎回少なくとも1つは自分の意見＝誰への疑い・信頼・提案を入れる）",
-  "claim": null または {"role": "seer|medium|guard|villager", "results": [{"target": "人物id", "wolf": true/false}]},
+  "claim": null または {"role": "seer|medium|guard|villager", "results": [{"target": "人物id", "wolf": true/false}]}（狩人なら results は [{"target": "守って襲撃を防いだ人物id", "guarded": true}]）,
   "memo": "自分用メモの更新版（知っていること・疑い・次の方針。200字まで）"
 }
 claim はこの発言ではっきり「私は〇〇です」と名乗るときだけ書く（結果を報告するときも、名乗っている役職と結果を書く）。それ以外は null。

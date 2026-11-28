@@ -321,6 +321,10 @@ export class Game {
           claim.results = s.knowledge[id][role].map(k => ({ target: k.target, wolf: k.wolf })); // 本物は真実だけを記録
         } else if (cr === 'seer' || cr === 'medium') {
           claim.results = (obj.claim.results || []).filter(r => r && E.idsOf(s).includes(r.target) && r.target !== id).map(r => ({ target: r.target, wolf: !!r.wolf }));
+        } else if (cr === 'guard' && role === 'guard') {
+          claim.results = s.knowledge[id].guard.filter(k => k.success).map(k => ({ target: k.target, guarded: true })); // 本物は事実だけ
+        } else if (cr === 'guard') {
+          claim.results = (obj.claim.results || []).filter(r => r && r.guarded && E.idsOf(s).includes(r.target) && r.target !== id).map(r => ({ target: r.target, guarded: true }));
         }
       }
     }
@@ -502,7 +506,8 @@ export class Game {
     if (claim && claim.role && claim.role !== 'wolf' && claim.role !== 'madman') {
       const prior = s.claims.filter(c => c.who === HUMAN && c.role === claim.role);
       const known = prior.flatMap(c => c.results || []).map(r => r.target);
-      const c = E.recordClaim(s, HUMAN, { role: claim.role, results: (claim.results || []).filter(r => r && E.idsOf(s).includes(r.target) && r.target !== HUMAN) });
+      const c = E.recordClaim(s, HUMAN, { role: claim.role, results: (claim.results || []).filter(r => r && E.idsOf(s).includes(r.target) && r.target !== HUMAN)
+        .map(r => (claim.role === 'guard' ? { target: r.target, guarded: true } : { target: r.target, wolf: !!r.wolf })) });
       entries.push({ type: 'claim', who: HUMAN, role: c.role, results: c.results, report: prior.length > 0, fresh: c.results.filter(r => !known.includes(r.target)) });
     }
     s.named = false;

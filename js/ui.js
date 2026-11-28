@@ -82,7 +82,7 @@ function renderStory() {
       m.appendChild(b);
       frag.appendChild(m);
     } else if (e.type === 'claim') {
-      const fmt = list => (list || []).map(r => `${NAME[r.target]}は${r.wolf ? '人狼だった' : '人狼ではなかった'}`).join('、');
+      const fmt = list => (list || []).map(r => (e.role === 'guard' ? `${NAME[r.target]}を守って襲撃を防いだ` : `${NAME[r.target]}は${r.wolf ? '人狼だった' : '人狼ではなかった'}`)).join('、');
       if (e.report) {
         const res = fmt(e.fresh);
         if (res) frag.appendChild(el('span', 'claim report', `${NAME[e.who]}の${e.role === 'seer' ? '占い' : e.role === 'medium' ? '霊媒' : ROLES[e.role]}結果：${res}`));
@@ -170,7 +170,7 @@ function renderBoard() {
   })), el('p', 'note', `プロローグで死亡：${NAME[s.leaver || 'hayakawa']}`)]));
 
   parts.push(sec('名乗り出', s.claims.length ? [ul(s.claims.map(c => {
-    const res = (c.results || []).map(r => `${NAME[r.target]}${r.wolf ? '＝人狼' : '＝人間'}`).join('・');
+    const res = (c.results || []).map(r => (c.role === 'guard' ? `${NAME[r.target]}を守り切った` : `${NAME[r.target]}${r.wolf ? '＝人狼' : '＝人間'}`)).join('・');
     return li(`${NAME[c.who]}：${ROLES[c.role]}${res ? '　' + res : ''}`, `${c.day}日目`);
   }))] : [el('p', 'note', 'まだありません')]));
 
@@ -423,8 +423,10 @@ function fillClaim(roleChanged) {
   if (!roleChanged) $('claim-role').value = ['seer', 'medium', 'guard'].includes(s.roles[HUMAN]) ? s.roles[HUMAN] : 'villager';
   const r = $('claim-role').value;
   $('claim-rows').replaceChildren();
-  $('claim-add').hidden = !['seer', 'medium'].includes(r);
+  $('claim-add').hidden = !['seer', 'medium', 'guard'].includes(r);
+  $('claim-add').textContent = r === 'guard' ? '守り切った相手を追加' : '結果を追加';
   if (r === s.roles[HUMAN] && (r === 'seer' || r === 'medium')) s.knowledge[HUMAN][r].forEach(k => addClaimRow(k.target, k.wolf));
+  if (r === 'guard' && s.roles[HUMAN] === 'guard') s.knowledge[HUMAN].guard.filter(k => k.success).forEach(k => addClaimRow(k.target));
   void role;
 }
 function addClaimRow(target, wolf) {
@@ -432,7 +434,8 @@ function addClaimRow(target, wolf) {
   const row = el('div', 'row claimrow');
   const t = selectOf(s.ids.filter(x => x !== HUMAN), { pre: target });
   const w = el('select');
-  [['false', '人狼ではなかった'], ['true', '人狼だった']].forEach(([v, l]) => { const o = el('option', '', l); o.value = v; if (String(!!wolf) === v) o.selected = true; w.appendChild(o); });
+  if ($('claim-role').value === 'guard') { const o = el('option', '', 'を守って襲撃を防いだ'); o.value = 'guarded'; w.appendChild(o); }
+  else [['false', '人狼ではなかった'], ['true', '人狼だった']].forEach(([v, l]) => { const o = el('option', '', l); o.value = v; if (String(!!wolf) === v) o.selected = true; w.appendChild(o); });
   const x = el('button', 'ghost', '×'); x.type = 'button'; x.onclick = () => row.remove();
   row.append(t, w, x);
   $('claim-rows').appendChild(row);
@@ -441,9 +444,9 @@ function readClaim() {
   const role = $('claim-role').value;
   const results = [...document.querySelectorAll('.claimrow')].map(r => {
     const [t, w] = r.querySelectorAll('select');
-    return { target: t.value, wolf: w.value === 'true' };
+    return w.value === 'guarded' ? { target: t.value, guarded: true } : { target: t.value, wolf: w.value === 'true' };
   });
-  return { role, results: ['seer', 'medium'].includes(role) ? results : [] };
+  return { role, results: ['seer', 'medium', 'guard'].includes(role) ? results : [] };
 }
 
 function render() {

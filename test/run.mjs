@@ -691,4 +691,37 @@ await test('結果の言い直し：名乗った本人以外が結果を繰り�
   assert.equal(f.speech, 'じゃあ次はユウトさんの話を聞きたいな。');
 });
 
+
+await test('ルールから言えること：占い師2人の結果の組み合わせ、襲われた人、狩人の守りを公開情報に出す', async () => {
+  const P = await import('../js/prompts.js');
+  const s = E.newGame(1, { mode: 'player', name: 'ケン', leaver: 'ishida' });
+  s.day = 3;
+  E.recordClaim(s, 'kuroda', { role: 'seer', results: [{ target: 'ren', wolf: false }, { target: 'yuto', wolf: true }] });
+  E.recordClaim(s, 'tachibana', { role: 'seer', results: [{ target: 'ren', wolf: false }, { target: 'yuto', wolf: false }] });
+  E.recordClaim(s, HUMAN, { role: 'guard', results: [{ target: 'misaki', guarded: true }] });
+  s.status.aya = { state: 'killed', day: 3 };
+  const t = P.publicFacts(s);
+  assert.ok(t.includes('レン：占い師を名乗る黒田と橘が、どちらも「人狼ではなかった」と言っている。どちらが本物でもレンは人狼ではない'));
+  assert.ok(t.includes('ユウト：占い師を名乗る人の結果が割れている'));
+  assert.ok(t.includes('3日目の朝に襲われたアヤは、人狼ではない'));
+  assert.ok(t.includes('2日目の朝は誰も死ななかった。人狼は毎夜必ず誰かを襲う'));
+  assert.ok(t.includes('狩人を名乗るケンは、ミサキを守って襲撃を防いだと言っている（実際に2日目の朝は誰も死んでいない）。その狩人が本物なら、ミサキは人狼に狙われた人なので人狼ではない'));
+  assert.ok(t.includes('ミサキを守って襲撃を防いだ'));
+  const m = P.speechMessages(s, 'ren', { topic: 'x' })[0].content;
+  assert.ok(m.includes('人狼は仲間の人狼を襲えない') && m.includes('必ず1人を襲う') && m.includes('結果の組み合わせ') && m.includes('狩人の守り'));
+  // 誰も死ななかった朝がないのに「守り切った」と言えば矛盾として出る
+  const s2 = E.newGame(1, { mode: 'player', name: 'ケン', leaver: 'ishida' }); s2.day = 2; s2.status.aya = { state: 'killed', day: 2 };
+  E.recordClaim(s2, HUMAN, { role: 'guard', results: [{ target: 'misaki', guarded: true }] });
+  assert.ok(P.publicFacts(s2).includes('ケンの話には矛盾がある'));
+});
+
+await test('本物の狩人（AI）が名乗ると、守り切った記録が自動で付く', async () => {
+  const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(1) });
+  const g = new Game(ai, { storage: null }); g.start(2);
+  const s = g.s, gd = s.ids.find(x => s.roles[x] === 'guard');
+  s.knowledge[gd].guard.push({ day: 1, target: 'misaki' === gd ? 'ren' : 'misaki', success: true });
+  const v = g.checkSpeech(gd, { speech: '私が狩人です。', claim: { role: 'guard', results: [] } }, {});
+  assert.deepEqual(v.claim.results, [{ target: 'misaki' === gd ? 'ren' : 'misaki', guarded: true }]);
+});
+
 console.log(`\n${passed} passed`);
