@@ -288,6 +288,10 @@ export class Game {
       if (due && !fresh) problems.push(`あなたは${ROLES[fakeRole]}だと名乗っています。皆が新しい結果を待っています。${fakeRole === 'medium' ? `昨日追放された${NAME[exiledY]}さん` : 'まだ言っていない誰か'}の結果（偽りでよい）を claim.results に書き、台詞でも伝えてください`);
     }
     if (opt.counter && !claim && !claimedBefore) problems.push(`偽者が${ROLES[role]}を名乗っています。本物のあなたが黙っていると、偽者の言い分が通ってしまいます。claim を書いて名乗り出て、結果を伝えてください`);
+    // 占い・霊媒の結果に「根拠」を求めるのは筋違い（結果は推理ではなく能力で知った事実）
+    if (/(占い|霊媒|占った)[^。！？]{0,20}(根拠|証拠|理由を説明)|(根拠|証拠)[^。！？]{0,12}(占い|霊媒)の?結果/.test(speech)) {
+      problems.push('占い・霊媒の結果は能力で知った事実で、推理ではありません。結果に根拠や証拠を求めないでください。疑うなら「その人が本物の占い師（霊媒師）かどうか」を、名乗ったタイミングや同じ役職を名乗る人の有無、前後の食い違いから疑ってください');
+    }
     if (role === 'wolf' && /私は人狼|俺は人狼|僕は人狼|私が人狼|俺が人狼|僕が人狼/.test(speech)) problems.push('人狼だと自白しないでください');
     problems.splice(0, problems.length, ...new Set(problems));
     if (speech.length > 220) speech = speech.slice(0, 220) + '…';
@@ -301,7 +305,7 @@ export class Game {
     repl.forEach(([a, b]) => { speech = speech.split(a).join(b); });
     speech = speech.replace(/(?<![A-Za-z])CO(?![A-Za-z])/g, '名乗り出');
     E.idsOf(this.s).filter(x => x !== id).forEach(x => SUFFIX.forEach(suf => { speech = speech.split(NAME[x] + suf).join(addressOf(id, x)); }));
-    const illegal = v.problems.some(p => p.includes('名乗れません') || p.includes('偽れません') || p.includes('自白') || p.includes('能力の結果') || p.includes('前に言った結果と矛盾'));
+    const illegal = v.problems.some(p => p.includes('名乗れません') || p.includes('偽れません') || p.includes('自白') || p.includes('能力の結果') || p.includes('前に言った結果と矛盾') || p.includes('結果に根拠や証拠を求めない'));
     if (illegal) return { speech: '', claim: null }; // ルール違反の発言は採用しない
     const missing = v.problems.some(p => p.includes('まだ言っていない結果') || p.includes('偽者が'));
     if (missing) {

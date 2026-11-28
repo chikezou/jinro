@@ -459,4 +459,16 @@ await test('名乗り出の整理：1人だけか、複数が名乗っている�
   assert.ok(m.includes('名乗り出の受け止め方'));
 });
 
+
+await test('台詞の検査：占い・霊媒の結果に根拠を求める発言は作り直しになる', async () => {
+  const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(1) });
+  const g = new Game(ai, { storage: null });
+  g.start(1);
+  const vill = g.s.ids.find(x => g.s.roles[x] === 'villager');
+  const bad = ['黒田さんはユウトさんが人狼だと占ったと言っていますが、根拠が弱いですね。', '霊媒の結果に証拠はあるんですか？', '根拠のない占いの結果は信じられません。'];
+  const ok = ['黒田さんが本物の占い師かどうか、まだ分かりません。同じ役職を名乗る人が出るか見ましょう。', 'ユウトさんの発言の根拠を聞きたいです。'];
+  bad.forEach(t => assert.ok(!g.checkSpeech(vill, { speech: t }, {}).ok, t));
+  ok.forEach(t => assert.ok(g.checkSpeech(vill, { speech: t }, {}).ok, t));
+});
+
 console.log(`\n${passed} passed`);
