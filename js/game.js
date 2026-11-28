@@ -92,7 +92,10 @@ export class Game {
   night0() {
     return this.run(async () => {
       const s = this.s;
-      if (s.phase !== 'night0') { s.phase = 'night0'; this.header('初夜'); this.push(S.NIGHT0, '初夜'); }
+      if (s.phase !== 'night0') {
+        s.phase = 'night0'; this.header('初夜'); this.push(S.NIGHT0, '初夜');
+        if (this.isPlayer) this.push([this.privateRole()], '初夜');
+      }
       await this.runNight(true);
     });
   }
@@ -107,6 +110,8 @@ export class Game {
       delete s.pendingNight;
       this.header(`${s.day}日目・朝`);
       this.push(S.morningLines(s.day, r.killed, first), `${s.day}日目・朝`);
+      const pr = this.privateMorning();
+      if (pr) this.push([pr], `${s.day}日目・朝`);
       if (s.winner !== 'none') this.header('事件終了');
     });
   }
@@ -446,6 +451,32 @@ export class Game {
     const m = st.provider === 'ollama' ? '' : String(st.model || '');
     if (st.provider === 'ollama') return 1;
     return m.endsWith(':free') ? 2 : 4;
+  }
+
+  // 参加モード：あなただけに見える表示（AI に渡す会話の記録には入らない）
+  privateRole() {
+    const s = this.s;
+    const r = s.roles[HUMAN];
+    const k = s.knowledge[HUMAN];
+    const lines = [`GMはあなたを個室に招き入れ、静かに告げた。「${NAME[HUMAN]}様、あなたの役職は――${ROLES[r]}でございます」`];
+    if (r === 'wolf') lines.push(`仲間の人狼は${(k.partners || []).map(x => NAME[x]).join('、')}。狂人が誰かは分からない。`);
+    if (r === 'madman') lines.push('あなたは人間だが、人狼側の勝利を願う。人狼が誰かは分からない。');
+    if (r === 'seer') lines.push('今夜から毎晩、1人が人狼かどうかを知ることができる。');
+    if (r === 'medium') lines.push('追放された人が人狼だったかどうかを、翌朝知ることができる。');
+    if (r === 'guard') lines.push('2日目の夜から毎晩、自分以外の1人を人狼から守ることができる。');
+    if (r === 'villager') lines.push('特別な力はない。議論と投票で人狼を探す。');
+    return { type: 'private', role: r, text: lines.join('\n') };
+  }
+  privateMorning() {
+    const s = this.s;
+    if (!this.isPlayer || s.status[HUMAN].state !== 'alive') return null;
+    const k = s.knowledge[HUMAN];
+    const night = s.day - 1;
+    const out = [];
+    k.seer.filter(x => x.day === night).forEach(x => out.push(`占いの結果：${NAME[x.target]}は${x.wolf ? '人狼だった' : '人狼ではなかった'}。`));
+    k.medium.filter(x => x.day === night).forEach(x => out.push(`霊媒の結果：昨日追放された${NAME[x.target]}は${x.wolf ? '人狼だった' : '人狼ではなかった'}。`));
+    k.guard.filter(x => x.day === night).forEach(x => out.push(`昨夜は${NAME[x.target]}を守った。${x.success ? '人狼の襲撃を防いだ。' : ''}`));
+    return out.length ? { type: 'private', text: out.join('\n') } : null;
   }
 
   // 人間の発言（名乗り出を伴うこともある）

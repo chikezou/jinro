@@ -90,6 +90,12 @@ function renderStory() {
         const res = fmt(e.results);
         frag.appendChild(el('span', 'claim', `${NAME[e.who]}が「${ROLES[e.role]}」と名乗り出た${res ? '（' + res + '）' : ''}`));
       }
+    } else if (e.type === 'private') {
+      const d = el('div', 'private');
+      d.appendChild(el('div', 'pv-h', 'あなただけに見えています'));
+      if (e.role) d.appendChild(el('div', 'pv-role', ROLES[e.role]));
+      d.appendChild(el('div', 'pv-tx', e.text));
+      frag.appendChild(d);
     } else if (e.type === 'detective') {
       const d = el('p', 'det', e.text);
       if (game.isPlayer) d.dataset.who = s.revealed ? NAME[HUMAN] : `${NAME[HUMAN]}（GMにこっそり）`;

@@ -657,4 +657,21 @@ await test('先に名乗る作戦：偽者が本物より先に名乗り、本�
   assert.ok(n >= 20 && beforeReal === n, `${beforeReal}/${n}`);
 });
 
+
+await test('あなただけの表示：初夜に役職、毎朝の結果が物語に出て、AI の呼び出しには入らない', async () => {
+  const { ROLES } = await import('../js/data.js');
+  for (let seed = 1; seed <= 60; seed++) {
+    const { g } = await playHuman(seed);
+    const s = g.s;
+    const priv = s.log.filter(e => e.type === 'private');
+    assert.ok(priv[0] && priv[0].role === s.roles[HUMAN] && priv[0].tag === '初夜');
+    if (s.roles[HUMAN] === 'seer') assert.ok(priv.some(e => e.text.startsWith('占いの結果')));
+    for (const c of g.calls) {
+      if (['summary', 'aftertalk', 'greetings'].includes(c.kind)) continue;
+      const text = c.messages.map(m => m.content).join('\n');
+      priv.forEach(e => e.text.split('\n').forEach(line => assert.ok(!text.includes(line), `${c.kind} に「${line}」が入っている`)));
+    }
+  }
+});
+
 console.log(`\n${passed} passed`);
