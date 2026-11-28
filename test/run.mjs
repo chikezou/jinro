@@ -367,4 +367,18 @@ await test('公開：index.html の版番号が今のファイルと合ってい
   assert.equal(html, render(html, stamps()), 'node tools/stamp.mjs を実行してください');
 });
 
+
+await test('感想戦・総括：全員の役職がはっきり書かれた形で渡る', async () => {
+  const P = await import('../js/prompts.js');
+  const { ROLES } = await import('../js/data.js');
+  for (const mode of ['player', 'detective']) {
+    const { g } = mode === 'player' ? await playHuman(11) : { g: await playOne(11) };
+    const s = g.s;
+    for (const m of [P.aftertalkMessages(s, '役職は？', ''), P.summaryMessages(s)]) {
+      const text = m.map(x => x.content).join('\n');
+      s.ids.forEach(id => assert.ok(text.includes(`■ ${NM[id]}`) && text.includes(`役職は【${ROLES[s.roles[id]]}】`), `${NM[id]}の役職が書かれていない`));
+    }
+  }
+});
+
 console.log(`\n${passed} passed`);

@@ -323,7 +323,10 @@ export function summaryMessages(s) {
 ${TERMS}（ただし今は終幕なので、配役を明かしてよい）
 返答は JSON だけ：{"lines": ["GMの台詞1", "GMの台詞2", "..."]}（4〜7行。各行は1〜3文）`;
   const user = `【結果】勝者：${{ village: '人間側', wolves: '人狼側', draw: '引き分け' }[s.winner]}
-【真相】
+【全員の役職と、ゲーム中にしたこと（正しい事実）】
+${roleCards(s)}
+
+【夜の記録】
 ${fullTruth(s)}
 
 【公開情報】
@@ -331,23 +334,56 @@ ${publicFacts(s)}`;
   return [{ role: 'system', content: system }, { role: 'user', content: user }];
 }
 
+// 出演者ごとの「役職カード」：役職・その人がゲーム中に知っていたこと・行動・結末
+export function roleCards(s) {
+  const yn = w => (w ? '人狼' : '人狼ではない');
+  const fate = id => {
+    const st = s.status[id];
+    return st.state === 'alive' ? '最後まで生き残った' : st.state === 'exiled' ? `${st.day}日目に投票で追放された` : `${st.day}日目の朝に人狼に襲われて死んだ`;
+  };
+  return idsOf(s).map(id => {
+    const r = s.roles[id];
+    const k = s.knowledge[id];
+    const L = [`■ ${NAME[id]}${id === HUMAN ? '（本物の参加者）' : `(${id})`}：役職は【${roleName(r)}】。${fate(id)}。`];
+    if (r === 'wolf') L.push(`  仲間の人狼は${(k.partners || []).map(x => NAME[x]).join('、')}。襲撃：${s.secret.nights.filter(n => n.attack).map(n => `${n.day}日目の夜に${NAME[n.attack]}${n.killed ? '' : '（狩人に守られて失敗）'}`).join('、') || 'なし'}`);
+    if (r === 'seer') L.push(`  占い結果：${k.seer.map(x => `${x.day === 0 ? '初夜' : x.day + '日目の夜'}に${NAME[x.target]}＝${yn(x.wolf)}`).join('、') || 'なし'}`);
+    if (r === 'medium') L.push(`  霊媒結果：${k.medium.map(x => `${NAME[x.target]}＝${yn(x.wolf)}`).join('、') || 'なし'}`);
+    if (r === 'guard') L.push(`  護衛：${k.guard.map(x => `${x.day}日目の夜に${NAME[x.target]}${x.success ? '（襲撃を防いだ）' : ''}`).join('、') || 'なし'}`);
+    if (r === 'madman') L.push('  人狼側の勝利を願う人間。人狼が誰かは知らなかった。');
+    const cl = s.claims.filter(c => c.who === id);
+    if (cl.length) L.push(`  名乗り出：${cl.map(c => `${c.day}日目に「${roleName(c.role)}」と名乗った${c.role === r ? '（本当）' : '（偽り）'}`).join('、')}`);
+    const vs = s.secret.voteReasons.filter(v => v.voter === id);
+    if (vs.length) L.push(`  投票：${vs.map(v => `${v.day}日目${v.round === 2 ? '決選' : ''}→${v.target ? NAME[v.target] : '棄権'}（${v.reason || '理由なし'}）`).join('、')}`);
+    if (id !== HUMAN && s.memos[id]) L.push(`  最後のメモ：${s.memos[id]}`);
+    return L.join('\n');
+  }).join('\n');
+}
+
 export function aftertalkMessages(s, question, history) {
   const who = s.human ? `${NAME[HUMAN]}様` : '探偵様';
-  const cast = [...PLAYERS.map(p => `${p.name}(${p.id})：${p.actor} 役の口調：${p.speech}${s.human && p.id === s.leaver ? '（プロローグで館を出て倒れる役だった）' : ''}`),
-    ...(s.human ? [] : [`ハヤカワ(hayakawa)：${EXTRAS.hayakawa.actor}`]), `GM(gm)：${EXTRAS.gm.actor} ${s.human ? `${NAME[HUMAN]}を「${NAME[HUMAN]}様」` : '探偵を「探偵様」'}と呼ぶ。`].join('\n');
+  const cast = [...PLAYERS.map(p => `${p.name}(${p.id})：${p.actor} 役の口調：${p.speech}${p.id === s.leaver ? '（プロローグで館を出て倒れる役だった。配役はなし）' : ''}`),
+    ...(s.human ? [] : [`ハヤカワ(hayakawa)：${EXTRAS.hayakawa.actor}（プロローグで館を出て倒れる役だった。配役はなし）`]), `GM(gm)：${EXTRAS.gm.actor} ${s.human ? `${NAME[HUMAN]}を「${NAME[HUMAN]}様」` : '探偵を「探偵様」'}と呼ぶ。`].join('\n');
   const setting = s.human
     ? `人狼ゲームは、${NAME[HUMAN]}様（ただ一人の本物の参加者）がどう振る舞うかを見るためにGMが用意した舞台で、ほかの参加者は全員俳優、誰も死んでいない。俳優たちは${NAME[HUMAN]}さんと呼ぶ。`
     : '人狼ゲームは、探偵様の観察眼を見定めるためにGMが用意した舞台で、参加者は全員俳優、誰も死んでいない。';
-  const system = `今は感想戦。${setting}全員が役を降りて集まっている。
-${who}の質問に、名指しされた人（いなければ関係の深い1〜3人）が俳優として答える。役柄の感情は少し残してよいが、本当の恐怖や恨みは持ち越さない。役職・夜の行動・投票の理由は正直に明かす。口調は役と同じ一人称と呼び方で、全体に柔らかく。
-出演者：
+  const winner = { village: '人間側の勝利', wolves: '人狼側の勝利', draw: '引き分け' }[s.winner] || '';
+  const system = `今は感想戦。${setting}全員が役を降りて集まっている。結果は${winner}。
+${who}の質問に、名指しされた人（いなければ関係の深い1〜3人）が俳優として答える。役柄の感情は少し残してよいが、本当の恐怖や恨みは持ち越さない。口調は役と同じ一人称と呼び方で、全体に柔らかく。
+
+【全員の役職と、ゲーム中にしたこと（これが正しい事実。全員がもう知っている）】
+${roleCards(s)}
+
+大事なこと：
+- 全員、自分と他の人の役職を上の通りに知っている。自分の役職を聞かれたら、上の通りにはっきり答える。間違えない、ぼかさない。
+- 夜の行動・投票の理由・名乗り出が本当か偽りかも、上の通りに正直に明かす。
+- 上に書いていないことは作らない。分からないことは「覚えていない」と言ってよい。
+
+出演者（素顔と口調）：
 ${cast}
+
 who には人物id（半角英字：${[...PLAYERS.map(p => p.id), ...(s.human ? [] : ['hayakawa']), 'gm'].join('、')}）を書く。日本語の名前は書かない。text には台詞の中身だけを書き、名前やかぎかっこは付けない。
 返答は JSON だけ：{"lines": [{"who": "人物id", "text": "台詞"}]}（1〜4行）`;
-  const user = `【真相】
-${fullTruth(s)}
-
-【公開情報】
+  const user = `【公開情報（ゲーム中に皆が見ていたこと）】
 ${publicFacts(s)}
 
 【感想戦のこれまで】
