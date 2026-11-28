@@ -381,4 +381,34 @@ await test('感想戦・総括：全員の役職がはっきり書かれた形�
   }
 });
 
+
+await test('偽の占い師（人間の狂人）が名乗ると、本物の占い師（AI）が次の巡で必ず名乗り出る', async () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const base = makeDummy(seed);
+    // 本物の占い師が名乗りたがらない AI を想定（作り直しを頼まれても名乗らない）
+    const stubborn = async meta => (meta.kind === 'speech' && meta.role === 'seer')
+      ? { gesture: '', speech: 'もう少し様子を見たいと思います。', claim: null, memo: '' }
+      : base(meta);
+    const ai = new AI({ provider: 'dummy' }, { dummy: stubborn });
+    const g = new Game(ai, { storage: null, rng: E.makeRng(seed) });
+    g.start(seed, { mode: 'player', name: 'ケン' });
+    const s = g.s;
+    const mad = s.ids.find(x => x !== HUMAN && s.roles[x] === 'madman');
+    if (mad) { s.roles[mad] = s.roles[HUMAN]; s.roles[HUMAN] = 'madman'; }
+    s.ids.forEach(id => { delete s.knowledge[id].partners; if (s.roles[id] === 'wolf') s.knowledge[id].partners = s.ids.filter(x => x !== id && s.roles[x] === 'wolf'); });
+    const seer = s.ids.find(x => s.roles[x] === 'seer');
+    await g.night0(); await g.morning();
+    assert.ok(g.say('私が占い師です。初夜に黒田さんを占いました。', { role: 'seer', results: [{ target: s.ids.find(x => x !== HUMAN && x !== seer), wolf: true }] }));
+    const plan = await g.plan.call(Object.assign(Object.create(Object.getPrototypeOf(g)), g, { s: { ...s, talks: 1 } }));
+    assert.equal(plan[0].id, seer, '本物の占い師が最初に指名されていない');
+    assert.ok(plan[0].counter);
+    await g.talk();
+    const c = s.claims.find(x => x.who === seer && x.role === 'seer');
+    assert.ok(c, `seed ${seed}: 本物の占い師が名乗り出ていない`);
+    assert.deepEqual(c.results, s.knowledge[seer].seer.map(k => ({ target: k.target, wolf: k.wolf })));
+    const line = s.log.filter(e => e.type === 'speech' && e.who === seer).pop();
+    assert.ok(line.text.includes('本物の占い師は私'), line.text);
+  }
+});
+
 console.log(`\n${passed} passed`);

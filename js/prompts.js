@@ -84,6 +84,21 @@ function selfSheet(s, id) {
 外見：${p.look}`;
 }
 
+// 本物の占い師・霊媒師に、偽者が同じ役職を名乗っていることを伝える
+export function rivalsOf(s, id, role) {
+  return [...new Set(s.claims.filter(c => c.who !== id && c.role === role).map(c => c.who))];
+}
+function rivalNote(s, id, role) {
+  const rv = rivalsOf(s, id, role);
+  if (!rv.length) return [];
+  const me = s.claims.some(c => c.who === id && c.role === role);
+  const names = rv.map(x => NAME[x]).join('と');
+  const res = role === 'seer' ? '占い結果' : '霊媒結果';
+  return [me
+    ? `${names}も「${roleName(role)}」だと名乗っているが、本物はあなた。${names}は人狼か狂人が偽っている。自分の名乗りを引っ込めたり撤回したりせず、本物だと言い張り、${names}の言い分や結果のおかしな点を具体的に指摘する。`
+    : `【重要】${names}が「${roleName(role)}」だと名乗った。本物はあなたなので、${names}は人狼か狂人が偽っている。黙っていると偽者の${res}が信じられ、人間側が負けに近づく。今すぐ自分も${roleName(role)}だと名乗り出て（claim を書く）、これまでの${res}をすべて伝え、${names}が偽者だと訴える。`];
+}
+
 export function roleSheet(s, id) {
   const r = s.roles[id];
   const k = s.knowledge[id];
@@ -98,11 +113,13 @@ export function roleSheet(s, id) {
     const res = k.seer.map(x => `${x.day === 0 ? '初夜' : x.day + '日目の夜'}に${NAME[x.target]}を占った→${yesno(x.wolf)}`);
     L.push('あなたの占い結果（本物）：' + (res.length ? res.join('、') : 'まだない'));
     L.push('名乗り出るかどうか、いつ名乗るかは自分で決めてよい。名乗り出る前は結果を口にしない。名乗り出たら、それまでの結果をすべて正直に言う。名乗り出た後は、毎朝新しい結果を必ず報告する（言いそびれない）。人狼だった結果は特に重要なので必ず伝える。');
+    L.push(...rivalNote(s, id, 'seer'));
   }
   if (r === 'medium') {
     const res = k.medium.map(x => `${x.day}日目に追放された${NAME[x.target]}→${yesno(x.wolf)}`);
     L.push('あなたの霊媒結果（本物）：' + (res.length ? res.join('、') : 'まだない'));
     L.push('名乗り出る前は結果を口にしない。名乗り出たら結果をすべて正直に言い、その後も毎朝必ず報告する。');
+    L.push(...rivalNote(s, id, 'medium'));
   }
   if (r === 'guard') {
     const res = k.guard.map(x => `${x.day === 0 ? '初夜' : x.day + '日目の夜'}に${NAME[x.target]}を守った${x.success ? '（襲撃を防いだ）' : ''}`);
@@ -134,6 +151,7 @@ ${RULES}
 
 ${TERMS}
 
+同じ役職を2人以上が名乗ったら、本物は1人だけで、残りは人狼か狂人が偽っている。どちらが本物かを、結果の中身や名乗ったタイミング、それまでの言動から考える。
 議論の質：一般論（「怪しい人を探そう」など）だけで終わらせない。必ず誰かの具体的な発言・投票・態度を挙げて、自分の考えを言う。推理ミスや感情的な反論はあってよい。
 他人の役職・夜の行動・本人だけの結果を知っているかのように話さない。名乗っていない人を役職者だと決めつけない。
 ${s.human ? `参加者の一人、${NAME[HUMAN]}さんは今夜初めて会った人。ほかの参加者と同じように扱い、疑ったり信じたり、質問したりしてよい。` : '探偵という観察者がいるが、その声は聞こえず、議論には関わらない。'}`;

@@ -122,7 +122,7 @@ export class Game {
       s.named = false;
       for (const sp of plan) {
         if (s.status[sp.id]?.state !== 'alive' || sp.id === HUMAN) continue;
-        await this.speak(sp.id, { topic: sp.topic, mode: 'discussion' }, tag);
+        await this.speak(sp.id, { topic: sp.topic, mode: 'discussion', counter: sp.counter }, tag);
         // 人間が名指しされたら巡を止めて、返事を待つ
         const last = s.log[s.log.length - 1];
         if (this.humanAlive() && last && last.type === 'speech' && last.who !== HUMAN && last.text.includes(NAME[HUMAN])) { s.named = true; break; }
@@ -142,8 +142,13 @@ export class Game {
     const reporters = s.talks === 1 && s.day >= 2
       ? al.filter(id => s.claims.some(c => c.who === id && (c.role === 'seer' || c.role === 'medium')))
       : [];
-    const forced = [...new Set([...reporters, ...this.pendingReports()])].filter(id => id !== HUMAN)
-      .map(id => ({ id, topic: '皆から昨夜の結果を尋ねられた。名乗り出ている役職として、新しい結果を報告する' }));
+    // 偽者が名乗ったのに本物（AI）がまだ名乗っていなければ、真っ先に本物に回す
+    const counters = al.filter(id => ['seer', 'medium'].includes(s.roles[id])
+      && !s.claims.some(c => c.who === id && c.role === s.roles[id])
+      && P.rivalsOf(s, id, s.roles[id]).length)
+      .map(id => ({ id, counter: true, topic: `${P.rivalsOf(s, id, s.roles[id]).map(x => NAME[x]).join('と')}が${ROLES[s.roles[id]]}を名乗った。本物はあなた。名乗り出て反論する` }));
+    const forced = [...counters, ...[...new Set([...reporters, ...this.pendingReports()])].filter(id => id !== HUMAN && !counters.some(c => c.id === id))
+      .map(id => ({ id, topic: '皆から昨夜の結果を尋ねられた。名乗り出ている役職として、新しい結果を報告する' }))];
 
     let picks = [];
     if (this.ai.settings.director === 'ai') {
@@ -268,6 +273,7 @@ export class Game {
     if (!claim && !claimedBefore && ['seer', 'medium', 'guard'].includes(role) && /占った|占いの結果|霊媒の結果|守った|護衛した/.test(speech)) {
       problems.push('名乗り出ていないのに、能力の結果を話しています。名乗り出るなら claim を書き、そうでなければ触れないでください');
     }
+    if (opt.counter && !claim && !claimedBefore) problems.push(`偽者が${ROLES[role]}を名乗っています。本物のあなたが黙っていると、偽者の言い分が通ってしまいます。claim を書いて名乗り出て、結果を伝えてください`);
     if (role === 'wolf' && /私は人狼|俺は人狼|僕は人狼|私が人狼|俺が人狼|僕が人狼/.test(speech)) problems.push('人狼だと自白しないでください');
     problems.splice(0, problems.length, ...new Set(problems));
     if (speech.length > 220) speech = speech.slice(0, 220) + '…';
@@ -283,7 +289,7 @@ export class Game {
     E.idsOf(this.s).filter(x => x !== id).forEach(x => SUFFIX.forEach(suf => { speech = speech.split(NAME[x] + suf).join(addressOf(id, x)); }));
     const illegal = v.problems.some(p => p.includes('名乗れません') || p.includes('偽れません') || p.includes('自白') || p.includes('能力の結果'));
     if (illegal) return { speech: '', claim: null }; // ルール違反の発言は採用しない
-    const missing = v.problems.some(p => p.includes('まだ言っていない結果'));
+    const missing = v.problems.some(p => p.includes('まだ言っていない結果') || p.includes('偽者が'));
     if (missing) {
       // 本物の結果は言いそびれさせない：コードが結果を付け足す
       const r = this.s.roles[id];
@@ -291,7 +297,8 @@ export class Game {
       const claimedBefore = this.s.claims.some(c => c.who === id && c.role === r);
       const need = claimedBefore ? this.unreported(id) : ks;
       const add = need.filter(k => !speech.includes(NAME[k.target])).map(k => `${addressOf(id, k.target)}は${k.wolf ? '人狼でした' : '人狼ではありませんでした'}`).join('。');
-      speech = (speech + ' ' + (r === 'seer' ? '占いの結果です。' : '霊媒の結果です。') + add + '。').trim();
+      const lead = v.problems.some(p => p.includes('偽者が')) && !claimedBefore ? `……黙っていられません。本物の${ROLES[r]}は私です。` : '';
+      speech = (speech + ' ' + lead + (add ? (r === 'seer' ? '占いの結果です。' : '霊媒の結果です。') + add + '。' : '')).trim();
       return { speech, gesture: v.gesture, claim: { role: r, results: ks.map(k => ({ target: k.target, wolf: k.wolf })) } };
     }
     return { speech, gesture: v.gesture, claim: v.claim };
