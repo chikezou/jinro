@@ -166,14 +166,22 @@ export class Game {
       const medDue = r === 'medium' && k.medium.length > 0;
       if (seerDue || medDue) counters.push({ id, counter: true, due: true, topic: `${ROLES[r]}として名乗り出て、これまでの結果をすべて伝える。議論を前に進めるため、今が名乗る時` });
     });
-    // 人狼側の作戦：本物（または誰か）が名乗り出たら、担当が対抗して偽って名乗る
+    // 人狼側の作戦：本物（または誰か）が名乗り出たら、担当が対抗して偽って名乗る。先に名乗る作戦なら自分から
     const plan = s.secret && s.secret.plan;
+    const earlyFakes = [];
     if (plan) for (const [role, key] of [['seer', 'seerFaker'], ['medium', 'mediumFaker']]) {
       const f = plan[key];
       if (!f || f === HUMAN || !al.includes(f) || counters.some(c => c.id === f)) continue;
       if (s.claims.some(c => c.who === f && c.role === role)) continue;
-      if (!s.claims.some(c => c.who !== f && c.role === role)) continue;
-      counters.push({ id: f, fake: role, topic: `${ROLES[role]}を名乗った人がいる。あなたも${ROLES[role]}だと名乗り出て対抗する（作戦どおり）` });
+      const someone = s.claims.some(c => c.who !== f && c.role === role);
+      const first = plan[role === 'seer' ? 'seerTiming' : 'mediumTiming'] === 'first';
+      const exiledOnce = E.idsOf(s).some(x => s.status[x].state === 'exiled');
+      const firstDue = first && (role === 'seer' ? s.day >= 1 : exiledOnce);
+      if (!someone && !firstDue) continue;
+      const item = { id: f, fake: role, topic: someone
+        ? `${ROLES[role]}を名乗った人がいる。あなたも${ROLES[role]}だと名乗り出て対抗する（作戦どおり）`
+        : `本物より先に、自分から${ROLES[role]}だと名乗り出る（作戦どおり）` };
+      if (!someone) earlyFakes.push(item); else counters.push(item);
     }
     const forced = [...counters, ...[...new Set([...reporters, ...this.pendingReports()])].filter(id => id !== HUMAN && !counters.some(c => c.id === id))
       .map(id => ({ id, report: true, topic: '皆から昨夜の結果を尋ねられた。名乗り出ている役職として、新しい結果を報告する' }))];
@@ -186,7 +194,13 @@ export class Game {
     if (!picks.length) picks = this.codePlan(n, spoken);
     const out = [...forced];
     picks.forEach(p => { if (!out.some(o => o.id === p.id)) out.push(p); });
-    return out.slice(0, Math.max(n, forced.length));
+    // 先に名乗る担当は、巡の1〜3人目のどこかに入れる（毎回1人目にならないように）
+    earlyFakes.forEach(e => {
+      const i = out.findIndex(o => o.id === e.id);
+      if (i >= 0) out.splice(i, 1);
+      out.splice(Math.min(out.length, forced.length + this.rng(3)), 0, e);
+    });
+    return out.slice(0, Math.max(n, forced.length + earlyFakes.length));
   }
 
   // 進行役をAIに頼まない場合：発言が少ない人と、直前に名指しされた人を優先

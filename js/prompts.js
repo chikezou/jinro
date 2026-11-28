@@ -122,7 +122,10 @@ function fakeOrder(s, id) {
     const done = s.claims.some(c => c.who === id && c.role === role);
     const name = roleName(role);
     if (done) { out.push(`【あなたの作戦】あなたは${name}を偽って名乗っている。本物だと言い張り、毎朝、前と矛盾しない偽の結果を報告する。`); continue; }
-    out.push(`【あなたの作戦】本物の${name}が名乗り出たら、あなたも${name}だと名乗り出て対抗する（偽り。claim を書く）。誰かが名乗り出るまでは、${name}だとは言わない。`);
+    const first = plan[role === 'seer' ? 'seerTiming' : 'mediumTiming'] === 'first';
+    out.push(first
+      ? `【あなたの作戦】本物より先に、自分から${name}だと名乗り出る（偽り。claim を書く）。${role === 'seer' ? '1日目の最初のうちに' : '最初の追放の翌朝に'}、堂々と名乗る。後から本物が名乗り出たら、そちらが偽者だと言い張る。`
+      : `【あなたの作戦】本物の${name}が名乗り出たら、あなたも${name}だと名乗り出て対抗する（偽り。claim を書く）。誰かが名乗り出るまでは、${name}だとは言わない。`);
     if (role === 'seer') out.push(mad
       ? '偽の占い結果の出し方：あなたは人狼が誰か知らない。「人狼だった」と言った相手が本物の人狼だと、味方を追放させてしまうので慎重に。最初は「人狼ではなかった」を出すのが無難。本物の占い師が「人狼ではない」と言った人に「人狼だった」と言って食い違いを作るのも手。'
       : '偽の占い結果の出し方：仲間の人狼に「人狼ではなかった」と出してかばう手と、人間に「人狼だった」と言って追放させる手がある。かばいすぎると仲間ごと疑われるので、状況で選ぶ。');
@@ -383,7 +386,7 @@ export function fullTruth(s) {
   const L = [];
   L.push('配役：' + idsOf(s).map(id => `${NAME[id]}=${roleName(s.roles[id])}`).join('、'));
   const plan = s.secret && s.secret.plan;
-  if (plan) L.push(`人狼側の作戦（ゲーム開始時に決まっていた）：占い師を偽る担当=${plan.seerFaker ? NAME[plan.seerFaker] : 'なし'}、霊媒師を偽る担当=${plan.mediumFaker ? NAME[plan.mediumFaker] : 'なし'}`);
+  if (plan) L.push(`人狼側の作戦（ゲーム開始時に決まっていた）：占い師を偽る担当=${plan.seerFaker ? NAME[plan.seerFaker] : 'なし'}、霊媒師を偽る担当=${plan.mediumFaker ? NAME[plan.mediumFaker] : 'なし'}（名乗るタイミング：占い師=${plan.seerTiming === 'first' ? '先に名乗る' : '本物の後に対抗'}、霊媒師=${plan.mediumTiming === 'first' ? '先に名乗る' : '本物の後に対抗'}）`);
   s.secret.nights.forEach(n => {
     L.push(`${n.day === 0 ? '初夜' : n.day + '日目の夜'}：襲撃=${n.attack ? NAME[n.attack] : 'なし'}／護衛=${n.guard ? NAME[n.guard] : 'なし'}／占い=${n.divine ? NAME[n.divine] : 'なし'}／死者=${n.killed ? NAME[n.killed] : 'なし'}${n.talk ? '／人狼の相談：' + n.talk : ''}`);
   });

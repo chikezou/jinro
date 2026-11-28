@@ -97,7 +97,10 @@ export function fakePlan(rng, ids, roles) {
     const c = [...mad, ...wolves].filter(id => id !== seerFaker);
     if (c.length) mediumFaker = c[rng(c.length)];
   }
-  return { seerFaker, mediumFaker };
+  // 名乗るタイミング：first＝自分から先に名乗る／after＝本物が名乗ったら対抗する
+  const seerTiming = seerFaker && rng(100) < 40 ? 'first' : 'after';
+  const mediumTiming = mediumFaker && rng(100) < 20 ? 'first' : 'after';
+  return { seerFaker, mediumFaker, seerTiming, mediumTiming };
 }
 
 export const idsOf = s => s.ids || IDS;

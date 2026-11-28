@@ -631,4 +631,30 @@ await test('人狼側の作戦：くじの割合どおりで、担当は本物�
   assert.ok(checked > 30);
 });
 
+
+await test('先に名乗る作戦：偽者が本物より先に名乗り、本物がすぐ対抗する', async () => {
+  let n = 0, beforeReal = 0;
+  for (let seed = 1; seed <= 400 && n < 30; seed++) {
+    const s0 = E.newGame(seed);
+    if (!s0.secret.plan.seerFaker || s0.secret.plan.seerTiming !== 'first') continue;
+    const base = makeDummy(seed);
+    // 本物の占い師も偽者も、自分からは名乗りたがらない AI を想定
+    const shy = async meta => (meta.kind === 'speech' && ['seer', 'wolf', 'madman'].includes(meta.role) && !(meta.claimed || []).length) ? { speech: '様子を見ます。', claim: null, memo: '' } : base(meta);
+    const ai = new AI({ provider: 'dummy' }, { dummy: shy });
+    const g = new Game(ai, { storage: null, rng: E.makeRng(seed) });
+    g.start(seed);
+    const s = g.s, f = s.secret.plan.seerFaker, real = s.ids.find(x => s.roles[x] === 'seer');
+    await g.night0(); await g.morning(); await g.talk();
+    const fc = s.claims.find(c => c.who === f && c.role === 'seer');
+    assert.ok(fc, `seed ${seed}: 先に名乗る担当が1巡目で名乗らない`);
+    const rc0 = s.claims.find(c => c.who === real);
+    const realHasWolf = s.knowledge[real].seer.some(x => x.wolf); // 初夜に人狼を見つけた本物は1巡目の頭で名乗る
+    if (realHasWolf || !rc0 || s.claims.indexOf(rc0) > s.claims.indexOf(fc)) beforeReal++;
+    await g.talk();
+    assert.ok(s.claims.some(c => c.who === real && c.role === 'seer'), `seed ${seed}: 本物が対抗しない`);
+    n++;
+  }
+  assert.ok(n >= 20 && beforeReal === n, `${beforeReal}/${n}`);
+});
+
 console.log(`\n${passed} passed`);
