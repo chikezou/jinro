@@ -215,3 +215,9 @@ await test('呼び出し回数：議論の進行役をAIにしたときの増分
 });
 
 console.log(`\n${passed} passed`);
+
+await test('通信：ヘッダーに日本語などの非ASCII文字を入れない', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../js/ai.js', import.meta.url), 'utf8');
+  const m = src.match(/h\['[^']+'\] = '[^']*'/g) || [];
+  m.forEach(x => assert.ok(/^[\x20-\x7e]*$/.test(x), `非ASCIIのヘッダー: ${x}`));
+});

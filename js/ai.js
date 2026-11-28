@@ -139,7 +139,7 @@ export class AI {
   post(ep, body) {
     const h = { 'Content-Type': 'application/json' };
     if (ep.key) h.Authorization = 'Bearer ' + ep.key;
-    if (ep.url.includes('openrouter.ai')) { h['HTTP-Referer'] = location.origin + location.pathname; h['X-Title'] = '洋館人狼事件'; }
+    if (ep.url.includes('openrouter.ai')) { h['HTTP-Referer'] = location.origin + location.pathname; h['X-Title'] = 'Yokan Jinro Jiken'; }
     return fetch(ep.url, { method: 'POST', headers: h, body: JSON.stringify(body) });
   }
 }
