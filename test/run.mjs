@@ -500,4 +500,20 @@ await test('名乗りたがらない占い師は1日目の2巡目までに、霊
   assert.ok(medChecked > 5);
 });
 
+
+await test('セオリー：全員の発言の指示に入り、禁止語を含まない。人狼側の作戦は人狼・狂人だけ', async () => {
+  const { THEORY, WOLF_THEORY, BANNED, BANNED_RE } = await import('../js/data.js');
+  const P = await import('../js/prompts.js');
+  [THEORY, WOLF_THEORY].forEach(t => {
+    BANNED.forEach(w => assert.ok(!t.includes(w), `禁止語「${w}」`));
+    BANNED_RE.forEach(re => assert.ok(!re.test(t), `禁止語 ${re}`));
+  });
+  const s = E.newGame(2); s.day = 1;
+  s.ids.forEach(id => {
+    const m = P.speechMessages(s, id, { topic: 'x' })[0].content;
+    assert.ok(m.includes('考え方の手がかり'));
+    assert.equal(m.includes('人狼側の作戦の手がかり') || m.includes('人狼側（あなた）の作戦'), ['wolf', 'madman'].includes(s.roles[id]), NAME[id]);
+  });
+});
+
 console.log(`\n${passed} passed`);

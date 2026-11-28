@@ -5,7 +5,7 @@
 //  - 人狼の相談：人狼2人の知識・メモ ＋ 公開情報
 //  - 感想戦：すべて
 
-import { PLAYERS, EXTRAS, NAME, ROLES, RULES, TERMS, byId, publicProfile, addressOf } from './data.js';
+import { PLAYERS, EXTRAS, NAME, ROLES, RULES, TERMS, THEORY, WOLF_THEORY, byId, publicProfile, addressOf } from './data.js';
 import { idsOf, alive } from './engine.js';
 import { HUMAN } from './data.js';
 
@@ -147,10 +147,12 @@ export function roleSheet(s, id) {
     L.push('人間のふりをして生き残り、人間側を減らすのが目的。嘘をついてよい。占い師や霊媒師を偽って名乗るのもよい（偽るなら結果も作り、前に言ったことと矛盾させない）。仲間をかばいすぎて怪しまれないように。自分が人狼だとは絶対に言わない。');
     const n = s.secret.nights.filter(x => x.attack).map(x => `${x.day}日目の夜に${NAME[x.attack]}を襲った`);
     if (n.length) L.push('これまでの襲撃：' + n.join('、'));
+    L.push(WOLF_THEORY);
   }
   if (r === 'madman') {
     L.push('あなたは狂人。占われても人間と出る人間だが、人狼側の勝利を望んでいる。人狼が誰かは知らない。夜の能力はない。');
     L.push('人間側を混乱させるのが目的。占い師や霊媒師を偽って名乗るのもよい（偽るなら結果も作り、矛盾させない）。自分が狂人だとは絶対に言わない。');
+    L.push(WOLF_THEORY.replace('人狼側の作戦の手がかり', '人狼側（あなた）の作戦の手がかり。あなたは人狼が誰か知らないので、仲間・襲撃の項は当てはまらない'));
   }
   if (claimed) {
     const mine = myClaims.flatMap(c => c.results || []).map(x => `${NAME[x.target]}→${yesno(x.wolf)}`);
@@ -171,6 +173,7 @@ ${TERMS}
 - 1日目に「占い師は名乗り出てほしい」と求めるのは、よくある普通の提案。それだけで怪しまない。
 - 言葉尻や言い間違いをとらえた揚げ足取りは、同じ相手に1回まで。相手が答えたら、その件は終わりにして次へ進む。
 - 話が同じところを回っていると感じたら、名乗り出を求める、投票先の候補を絞る、自分の投票先を表明する、などで前に進める。
+${THEORY}
 名乗り出の受け止め方：
 - 占い・霊媒の結果は、能力で知った事実であって、推理ではない。だから結果そのものに「根拠が弱い」「証拠がない」「理由を説明して」と言うのは筋違い。疑うなら「その人が本物の占い師（霊媒師）かどうか」を疑う（例：「同じ役職をもう一人が名乗っている」「名乗るタイミングが不自然」「前に言ったことと食い違う」）。
 - ある役職を名乗ったのが1人だけで、同じ役職を名乗る人が出ていないなら、本物の可能性が高い（偽者なら本物が黙っていないはずだから）。はっきりした矛盾がない限り、ひとまず信じて、その結果を推理の土台にする。「偽者かもしれない」という一般論だけで疑ったり、投票したりしない。
