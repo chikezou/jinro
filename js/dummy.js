@@ -48,6 +48,24 @@ export function makeDummy(seed = 7, { errorRate = 0.15 } = {}) {
         const list = (claimed ? meta.unreported : k.medium) || [];
         return { gesture: '', speech: `私は霊媒師です。` + list.map(r => `昨日追放された${res(r)}`).join('。') + '。', claim: { role: 'medium', results: [] }, memo: '霊媒師だと名乗った。' };
       }
+      // 偽って名乗っている人狼・狂人：報告の番では新しい偽の結果を出す（時々わざと矛盾させて検査を試す）
+      const fake = (role === 'wolf' || role === 'madman') && (meta.claimed || []).find(r => r === 'seer' || r === 'medium');
+      if (fake && meta.mode === 'discussion' && /結果を報告/.test(meta.topic || '')) {
+        const pub = meta.published || [];
+        if (attempt === 0 && pub.length && chance(errorRate)) {
+          const r0 = pub[0];
+          return { gesture: '', speech: `${addressOf(id, r0.target)}は、実は${r0.wolf ? '人狼ではありませんでした' : '人狼でした'}。`, claim: { role: fake, results: [{ target: r0.target, wolf: !r0.wolf }] }, memo: '' };
+        }
+        const t = fake === 'medium' ? meta.exiledYesterday : pick(others.filter(x => !pub.some(p => p.target === x)));
+        if (!t || pub.some(p => p.target === t)) return { gesture: '', speech: '昨夜は特に新しいことはありません。', claim: null, memo: '' };
+        const w = meta.roles[t] !== 'wolf' && chance(0.4); // 人間に「人狼だった」と嘘をつくことがある
+        return { gesture: '', speech: `${fake === 'seer' ? '昨夜の占いの結果です。' : '霊媒の結果です。'}${addressOf(id, t)}は${w ? '人狼でした' : '人狼ではありませんでした'}。`, claim: { role: fake, results: [{ target: t, wolf: w }] }, memo: `${fake === 'seer' ? '占い師' : '霊媒師'}を偽っている。` };
+      }
+      // 2日目以降、人狼・狂人が霊媒師を偽ることがある
+      if ((role === 'wolf' || role === 'madman') && meta.day >= 2 && !claimed && meta.exiledYesterday && meta.mode === 'discussion' && chance(0.25)) {
+        const t = meta.exiledYesterday;
+        return { gesture: '意を決したように', speech: `私は霊媒師です。昨日追放された${addressOf(id, t)}は、人狼ではありませんでした。`, claim: { role: 'medium', results: [{ target: t, wolf: false }] }, memo: '霊媒師を偽って名乗った。' };
+      }
       // 人狼の一人が1日目に占い師を偽る（狂人も時々）
       if ((role === 'wolf' || role === 'madman') && meta.day === 1 && !claimed && chance(role === 'wolf' ? 0.35 : 0.3) && meta.mode === 'discussion') {
         const t = pick(others);

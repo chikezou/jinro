@@ -122,7 +122,7 @@ export class Game {
       s.named = false;
       for (const sp of plan) {
         if (s.status[sp.id]?.state !== 'alive' || sp.id === HUMAN) continue;
-        await this.speak(sp.id, { topic: sp.topic, mode: 'discussion', counter: sp.counter }, tag);
+        await this.speak(sp.id, { topic: sp.topic, mode: 'discussion', counter: sp.counter, report: sp.report }, tag);
         // 人間が名指しされたら巡を止めて、返事を待つ
         const last = s.log[s.log.length - 1];
         if (this.humanAlive() && last && last.type === 'speech' && last.who !== HUMAN && last.text.includes(NAME[HUMAN])) { s.named = true; break; }
@@ -148,7 +148,7 @@ export class Game {
       && P.rivalsOf(s, id, s.roles[id]).length)
       .map(id => ({ id, counter: true, topic: `${P.rivalsOf(s, id, s.roles[id]).map(x => NAME[x]).join('と')}が${ROLES[s.roles[id]]}を名乗った。本物はあなた。名乗り出て反論する` }));
     const forced = [...counters, ...[...new Set([...reporters, ...this.pendingReports()])].filter(id => id !== HUMAN && !counters.some(c => c.id === id))
-      .map(id => ({ id, topic: '皆から昨夜の結果を尋ねられた。名乗り出ている役職として、新しい結果を報告する' }))];
+      .map(id => ({ id, report: true, topic: '皆から昨夜の結果を尋ねられた。名乗り出ている役職として、新しい結果を報告する' }))];
 
     let picks = [];
     if (this.ai.settings.director === 'ai') {
@@ -273,6 +273,20 @@ export class Game {
     if (!claim && !claimedBefore && ['seer', 'medium', 'guard'].includes(role) && /占った|占いの結果|霊媒の結果|守った|護衛した/.test(speech)) {
       problems.push('名乗り出ていないのに、能力の結果を話しています。名乗り出るなら claim を書き、そうでなければ触れないでください');
     }
+    // 偽って名乗っている人（人狼・狂人）：前に言った結果と矛盾させない／報告の番では新しい結果を出す
+    const fakeRole = s.claims.filter(c => c.who === id && c.role !== role && ['seer', 'medium'].includes(c.role)).map(c => c.role).pop();
+    if (claim && claim.role !== role && ['seer', 'medium'].includes(claim.role)) {
+      const before = s.claims.filter(c => c.who === id && c.role === claim.role).flatMap(c => c.results || []);
+      const clash = claim.results.filter(r => before.some(b => b.target === r.target && b.wolf !== r.wolf));
+      if (clash.length) problems.push(`前に言った結果と矛盾しています：${clash.map(r => `${NAME[r.target]}は前に「${before.find(b => b.target === r.target).wolf ? '人狼だった' : '人狼ではなかった'}」と言っています`).join('、')}。偽りでも、前に言ったことと合わせてください`);
+    }
+    if (opt.report && fakeRole && opt.mode === 'discussion') {
+      const before = s.claims.filter(c => c.who === id && c.role === fakeRole).flatMap(c => c.results || []).map(r => r.target);
+      const fresh = claim && claim.role === fakeRole && claim.results.some(r => !before.includes(r.target));
+      const exiledY = E.idsOf(s).find(x => s.status[x].state === 'exiled' && s.status[x].day === s.day - 1);
+      const due = fakeRole === 'seer' || (fakeRole === 'medium' && exiledY && !before.includes(exiledY));
+      if (due && !fresh) problems.push(`あなたは${ROLES[fakeRole]}だと名乗っています。皆が新しい結果を待っています。${fakeRole === 'medium' ? `昨日追放された${NAME[exiledY]}さん` : 'まだ言っていない誰か'}の結果（偽りでよい）を claim.results に書き、台詞でも伝えてください`);
+    }
     if (opt.counter && !claim && !claimedBefore) problems.push(`偽者が${ROLES[role]}を名乗っています。本物のあなたが黙っていると、偽者の言い分が通ってしまいます。claim を書いて名乗り出て、結果を伝えてください`);
     if (role === 'wolf' && /私は人狼|俺は人狼|僕は人狼|私が人狼|俺が人狼|僕が人狼/.test(speech)) problems.push('人狼だと自白しないでください');
     problems.splice(0, problems.length, ...new Set(problems));
@@ -287,7 +301,7 @@ export class Game {
     repl.forEach(([a, b]) => { speech = speech.split(a).join(b); });
     speech = speech.replace(/(?<![A-Za-z])CO(?![A-Za-z])/g, '名乗り出');
     E.idsOf(this.s).filter(x => x !== id).forEach(x => SUFFIX.forEach(suf => { speech = speech.split(NAME[x] + suf).join(addressOf(id, x)); }));
-    const illegal = v.problems.some(p => p.includes('名乗れません') || p.includes('偽れません') || p.includes('自白') || p.includes('能力の結果'));
+    const illegal = v.problems.some(p => p.includes('名乗れません') || p.includes('偽れません') || p.includes('自白') || p.includes('能力の結果') || p.includes('前に言った結果と矛盾'));
     if (illegal) return { speech: '', claim: null }; // ルール違反の発言は採用しない
     const missing = v.problems.some(p => p.includes('まだ言っていない結果') || p.includes('偽者が'));
     if (missing) {
@@ -520,6 +534,8 @@ export class Game {
       id, mode: opt.mode, topic: opt.topic, role: s.roles[id], day: s.day, alive: E.alive(s), runoff: s.runoff,
       knowledge: s.knowledge[id], claimed: s.claims.filter(c => c.who === id).map(c => c.role),
       unreported: this.unreported(id), candidates: opt.candidates, roles: s.roles,
+      published: s.claims.filter(c => c.who === id).flatMap(c => c.results || []),
+      exiledYesterday: E.idsOf(s).find(x => s.status[x].state === 'exiled' && s.status[x].day === s.day - 1) || '',
     };
   }
 }

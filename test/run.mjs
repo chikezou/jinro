@@ -411,4 +411,39 @@ await test('偽の占い師（人間の狂人）が名乗ると、本物の占�
   }
 });
 
+
+await test('人狼・狂人の騙り：記録され、本物が対抗し、偽者の結果は前後で矛盾しない', async () => {
+  const st = { games: 0, fakeSeer: 0, fakeMedium: 0, byWolf: 0, byMad: 0, realCounteredSeer: 0, realAliveWhenFakeSeer: 0, fakeReportsLater: 0 };
+  for (let seed = 1; seed <= 300; seed++) {
+    const g = await playOne(seed);
+    const s = g.s; st.games++;
+    const fakes = s.claims.filter(c => ['seer', 'medium'].includes(c.role) && s.roles[c.who] !== c.role);
+    const fakers = [...new Set(fakes.map(c => c.who + ':' + c.role))];
+    for (const key of fakers) {
+      const [who, role] = key.split(':');
+      st[role === 'seer' ? 'fakeSeer' : 'fakeMedium']++;
+      st[s.roles[who] === 'wolf' ? 'byWolf' : 'byMad']++;
+      const mine = s.claims.filter(c => c.who === who && c.role === role);
+      // 同じ相手について、前後で結果が食い違わない
+      const seen = {};
+      mine.flatMap(c => c.results).forEach(r => { if (r.target in seen) assert.equal(seen[r.target], r.wolf, `seed ${seed}: ${NAME[who]}の結果が矛盾`); seen[r.target] = r.wolf; });
+      if (mine.length > 1) st.fakeReportsLater++;
+      if (role === 'seer') {
+        const real = s.ids.find(x => s.roles[x] === 'seer');
+        const fakeDay = mine[0].day;
+        const realAliveNextRound = s.status[real].state === 'alive' || s.status[real].day > fakeDay;
+        if (realAliveNextRound) {
+          st.realAliveWhenFakeSeer++;
+          if (s.claims.some(c => c.who === real && c.role === 'seer')) st.realCounteredSeer++;
+        }
+      }
+    }
+    // 村人・役職者が偽ることはない
+    s.claims.forEach(c => { if (!['wolf', 'madman'].includes(s.roles[c.who])) assert.ok(c.role === s.roles[c.who]); });
+  }
+  console.log('     ', JSON.stringify(st));
+  assert.ok(st.fakeSeer > 0 && st.fakeMedium > 0 && st.byWolf > 0 && st.fakeReportsLater > 0);
+  assert.equal(st.realCounteredSeer, st.realAliveWhenFakeSeer, '偽の占い師に本物が対抗しなかった試合がある');
+});
+
 console.log(`\n${passed} passed`);
