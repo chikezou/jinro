@@ -38,6 +38,8 @@ export class Game {
     u.calls++;
     u.byKind[c.kind] = (u.byKind[c.kind] || 0) + 1;
     u.promptTokens += c.usage?.prompt_tokens || 0;
+    u.cachedTokens = (u.cachedTokens || 0) + (c.usage?.prompt_tokens_details?.cached_tokens || 0);
+    u.reasoningTokens = (u.reasoningTokens || 0) + (c.usage?.completion_tokens_details?.reasoning_tokens || 0);
     u.completionTokens += c.usage?.completion_tokens || 0;
     u.cost += c.usage?.cost || 0;
     if (c.attempt) u.retries++;

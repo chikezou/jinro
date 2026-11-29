@@ -11,6 +11,8 @@ import { HUMAN } from './data.js';
 
 const roleName = r => ROLES[r] || r;
 const yesno = w => (w ? '人狼だった' : '人狼ではなかった');
+// ここより前は全員・全ゲーム中で同じ文章。Claude ではこの位置でプロンプトキャッシュを使う（ai.js が処理する）
+export const CACHE_MARK = '<<<CACHE>>>';
 // 名乗り出の結果1件を文にする（狩人は「守って襲撃を防いだ」）
 export const claimResult = (role, r) => (role === 'guard' ? `${NAME[r.target]}を守って襲撃を防いだ` : `${NAME[r.target]}は${yesno(r.wolf)}`);
 
@@ -259,6 +261,7 @@ export function speechMessages(s, id, { topic = '', mode = 'discussion', candida
     last_words: `あなたは投票で洋館から追放されることになった。最後の言葉を1回だけ言う（嘘や告白も可。反論や抵抗はもうしない）。`,
   }[mode];
   const system = `${common(s)}
+${CACHE_MARK}
 
 ${selfSheet(s, id)}
 
@@ -292,6 +295,7 @@ ${modeText}`;
 export function voteMessages(s, id) {
   const cands = (s.runoff.length ? s.runoff : alive(s)).filter(x => x !== id);
   const system = `${common(s)}
+${CACHE_MARK}
 
 ${selfSheet(s, id)}
 
@@ -319,6 +323,7 @@ export function wolfMessages(s, wolves, first) {
   const sheets = ai.map(w => `■ ${NAME[w]}（${w}）\n${byId(w).persona}\nメモ：${s.memos[w] || '（なし）'}`).join('\n\n')
     + (wolves.includes(HUMAN) ? `\n\n■ ${NAME[HUMAN]}（${HUMAN}）は人間のプレイヤー。あなたの提案を聞いて、最後は${NAME[HUMAN]}さんが襲う相手を決める。` : '');
   const system = `${common(s)}
+${CACHE_MARK}
 
 これは夜の人狼の相談。生きている人狼は ${wolves.map(w => NAME[w]).join('と')}。狂人が誰かは知らない。
 ${sheets}
@@ -338,6 +343,7 @@ export function seerMessages(s, id) {
   const seen = s.knowledge[id].seer.map(x => x.target);
   const cands = alive(s).filter(x => x !== id && !seen.includes(x));
   const system = `${common(s)}
+${CACHE_MARK}
 
 ${selfSheet(s, id)}
 
@@ -359,6 +365,7 @@ ${publicLog(s, { prevLines: 0, todayLines: 40 })}`;
 export function guardMessages(s, id) {
   const cands = alive(s).filter(x => x !== id);
   const system = `${common(s)}
+${CACHE_MARK}
 
 ${selfSheet(s, id)}
 

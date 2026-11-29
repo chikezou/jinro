@@ -186,7 +186,8 @@ function renderBoard() {
   const kinds = Object.entries(u.byKind).map(([k, n]) => `${KIND[k] || k} ${n}`).join('、');
   parts.push(sec('AIの呼び出し', [
     el('p', 'usage', `${u.calls}回（作り直し ${u.rejected || 0}）`),
-    el('p', 'note usage', `入力 ${u.promptTokens.toLocaleString()}／出力 ${u.completionTokens.toLocaleString()} トークン${u.cost ? `　$${u.cost.toFixed(4)}` : ''}`),
+    el('p', 'note usage', `入力 ${u.promptTokens.toLocaleString()}（うちキャッシュ ${(u.cachedTokens || 0).toLocaleString()}）／出力 ${u.completionTokens.toLocaleString()}（うち考えた分 ${(u.reasoningTokens || 0).toLocaleString()}）トークン`),
+    el('p', 'usage', u.cost ? `費用 $${u.cost.toFixed(3)}（1回平均 $${(u.cost / Math.max(1, u.calls)).toFixed(4)}）` : ''),
     el('p', 'note', kinds || ''),
     ...(u.dropped && Object.keys(u.dropped).length ? [el('p', 'note', '採用できなかった発言：' + Object.entries(u.dropped).map(([id, n]) => `${NAME[id]} ${n}`).join('、'))] : []),
     el('p', 'note', providerLabel()),
@@ -472,7 +473,7 @@ const form = $('settings-form');
 function openSettings() {
   const f = form.elements;
   form.querySelectorAll('input[name=provider]').forEach(r => { r.checked = r.value === settings.provider; });
-  ['model', 'fallbackModels', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'speakersPerRound', 'director', 'firstTime', 'nudgeAfter'].forEach(k => { if (f[k]) f[k].value = settings[k] ?? DEFAULT_SETTINGS[k] ?? ''; });
+  ['model', 'fallbackModels', 'lightModel', 'reasoning', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'speakersPerRound', 'director', 'firstTime', 'nudgeAfter'].forEach(k => { if (f[k]) f[k].value = settings[k] ?? DEFAULT_SETTINGS[k] ?? ''; });
   f.showSecrets.checked = !!settings.showSecrets;
   syncSettingsUI();
   $('settings').showModal();
@@ -490,7 +491,7 @@ function syncSettingsUI() {
 form.addEventListener('change', () => {
   const f = form.elements;
   settings.provider = form.querySelector('input[name=provider]:checked')?.value || settings.provider;
-  ['model', 'fallbackModels', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'director', 'firstTime', 'nudgeAfter'].forEach(k => { if (f[k]) settings[k] = f[k].value; });
+  ['model', 'fallbackModels', 'lightModel', 'reasoning', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'director', 'firstTime', 'nudgeAfter'].forEach(k => { if (f[k]) settings[k] = f[k].value; });
   settings.speakersPerRound = Math.max(2, Math.min(6, +f.speakersPerRound.value || 4));
   settings.showSecrets = f.showSecrets.checked;
   saveSettings();

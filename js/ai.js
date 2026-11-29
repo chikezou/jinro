@@ -7,6 +7,8 @@ export const DEFAULT_SETTINGS = {
   provider: 'dummy',
   model: '', // 遊ぶ人が選ぶ
   fallbackModels: '', // 混雑時の予備（カンマ区切り、OpenRouter のみ）
+  lightModel: '', // 投票・夜の行動・GM などの軽い用事に使うモデル（空ならメインと同じ）
+  reasoning: 'auto', // 考える量：auto（おまかせ）| low（少なめ）| none（なし）
   customUrl: 'https://openrouter.ai/api/v1/chat/completions',
   customKey: '',
   ollamaUrl: 'http://localhost:11434/v1/chat/completions',
@@ -22,7 +24,7 @@ export const DEFAULT_SETTINGS = {
 // ---------- キーの保存 ----------
 const KEY_NAME = 'jinro.orKey';
 export function loadKey() {
-  return sessionStorage.getItem(KEY_NAME) || localStorage.getItem(KEY_NAME) || '';
+  try { return sessionStorage.getItem(KEY_NAME) || localStorage.getItem(KEY_NAME) || ''; } catch { return ''; }
 }
 export function saveKey(key, where = 'local') {
   localStorage.removeItem(KEY_NAME); sessionStorage.removeItem(KEY_NAME);
@@ -89,10 +91,11 @@ export class AI {
     this.onCall = onCall;    // 呼び出しの記録（回数・費用・デバッグ表示）
   }
 
-  endpoint() {
+  endpoint(kind) {
     const s = this.settings;
-    if (s.provider === 'openrouter') return { url: OR_BASE + '/chat/completions', key: loadKey(), model: s.model };
-    if (s.provider === 'custom') return { url: s.customUrl, key: s.customKey, model: s.model };
+    const model = LIGHT_KINDS.includes(kind) && s.lightModel ? s.lightModel : s.model;
+    if (s.provider === 'openrouter') return { url: OR_BASE + '/chat/completions', key: loadKey(), model };
+    if (s.provider === 'custom') return { url: s.customUrl, key: s.customKey, model };
     if (s.provider === 'ollama') return { url: s.ollamaUrl, key: '', model: s.ollamaModel };
     return null;
   }
@@ -117,16 +120,20 @@ export class AI {
       this.onCall && this.onCall({ kind, messages, text, usage: { prompt_tokens: estTokens(messages), completion_tokens: estTokens(text) }, ms: Date.now() - t0, attempt, dummy: true });
       return text;
     }
-    const ep = this.endpoint();
+    const ep = this.endpoint(kind);
     if (ep.url.includes('openrouter.ai') && !ep.key) throw new Error('OpenRouter にログインしていません');
     // 返事の長さの上限。指定しないと OpenRouter はモデルの最大長で費用を見積もり、
     // 同時に走る呼び出しの分まで残高を押さえてしまう（残高があっても 402 になる）
-    const body = { model: ep.model, messages, temperature: this.settings.temperature, response_format: { type: 'json_object' }, max_tokens: maxTokens(kind) };
+    const body = { model: ep.model, messages: prepareMessages(messages, ep.model), temperature: this.settings.temperature, response_format: { type: 'json_object' }, max_tokens: maxTokens(kind) };
+    if (ep.url.includes('openrouter.ai')) {
+      if (this.settings.reasoning === 'low') body.reasoning = { effort: 'low' };
+      if (this.settings.reasoning === 'none') body.reasoning = { effort: 'none' };
+    }
     if (ep.url.includes('openrouter.ai')) body.usage = { include: true };
     const fb = String(this.settings.fallbackModels || '').split(/[,\s]+/).filter(m => m && m !== ep.model);
     if (ep.url.includes('openrouter.ai') && fb.length) body.models = [ep.model, ...fb].slice(0, 3); // 混雑時に自動で切り替え
     let r = await this.post(ep, body);
-    if (r.status === 400) { delete body.response_format; r = await this.post(ep, body); } // JSON モード非対応のモデル
+    if (r.status === 400) { delete body.response_format; delete body.reasoning; r = await this.post(ep, body); } // JSON モードや考える量の指定に非対応のモデル
     // 混雑（429）や一時的な障害は、間を空けて何度か待つ。ただし1日の上限なら待っても無駄なのですぐ止める
     const waits = [5, 12, 25, 45];
     let err = r.ok ? null : await readError(r);
@@ -204,9 +211,24 @@ export async function freeQuota() {
   } catch { return null; }
 }
 
+// 軽い用事（lightModel を使う）
+export const LIGHT_KINDS = ['vote', 'night_seer', 'night_guard', 'night_wolves', 'director', 'gm'];
+
+// プロンプトキャッシュの目印を処理する。Claude なら目印の前を cache_control 付きの別ブロックにする
+export function prepareMessages(messages, model) {
+  const claude = /anthropic\/|claude/i.test(String(model || ''));
+  return messages.map(m => {
+    if (typeof m.content !== 'string' || !m.content.includes('<<<CACHE>>>')) return m;
+    const [a, ...rest] = m.content.split('<<<CACHE>>>');
+    const b = rest.join('');
+    if (!claude) return { ...m, content: (a + b).replace(/\n{3,}/g, '\n\n') };
+    return { ...m, content: [{ type: 'text', text: a, cache_control: { type: 'ephemeral' } }, { type: 'text', text: b }] };
+  });
+}
+
 // 呼び出しの種類ごとの返事の長さの上限（考える系のモデルの思考分も含めて余裕を持たせる）
 export function maxTokens(kind) {
-  return { summary: 4000, greetings: 4000, aftertalk: 3000 }[kind] || 2000;
+  return { summary: 5000, greetings: 5000, aftertalk: 4000 }[kind] || 3000;
 }
 
 export function parseJSON(text) {

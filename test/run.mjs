@@ -768,11 +768,31 @@ await test('提案への反応：プレイヤーが提案すると、次の巡�
 
 await test('通信：返事の長さの上限を必ず付け、同時実行分の 402 を見分ける', async () => {
   const { maxTokens, readError } = await import('../js/ai.js');
-  ['speech', 'vote', 'night_wolves', 'gm', 'summary', 'greetings', 'aftertalk', 'director'].forEach(k => assert.ok(maxTokens(k) >= 2000 && maxTokens(k) <= 4000, k));
+  ['speech', 'vote', 'night_wolves', 'gm', 'summary', 'greetings', 'aftertalk', 'director'].forEach(k => assert.ok(maxTokens(k) >= 3000 && maxTokens(k) <= 5000, k));
   const src = (await import('node:fs')).readFileSync(new URL('../js/ai.js', import.meta.url), 'utf8');
   assert.ok(src.includes('max_tokens: maxTokens(kind)'));
   const e = await readError(new Response(JSON.stringify({ error: { message: 'This request would exceed your available credits given your current in-flight requests.' } }), { status: 402 }));
   assert.equal(e.kind, 'inflight');
+});
+
+
+await test('費用：Claude では共通部分にキャッシュの目印が付き、全員・全種類で同じ文章になる。他のモデルでは目印を消す', async () => {
+  const { prepareMessages, LIGHT_KINDS, AI: AIc } = await import('../js/ai.js');
+  const P = await import('../js/prompts.js');
+  const s = E.newGame(5, { mode: 'player', name: 'ケン' }); s.day = 1;
+  const ids = s.ids.filter(x => x !== HUMAN);
+  const wolves = ids.filter(x => s.roles[x] === 'wolf');
+  const list = [P.speechMessages(s, ids[0], { topic: 'a' }), P.speechMessages(s, ids[1], { topic: 'b' }), P.voteMessages(s, ids[2]), P.wolfMessages(s, wolves, false)];
+  const blocks = list.map(m => prepareMessages(m, 'anthropic/claude-sonnet-5.5')[0].content);
+  blocks.forEach(b => { assert.ok(Array.isArray(b) && b[0].cache_control && !b[1].cache_control); assert.ok(b[0].text.length > 2000); });
+  blocks.forEach(b => assert.equal(b[0].text, blocks[0][0].text, '共通部分が呼び出しごとに違う'));
+  const plain = prepareMessages(list[0], 'google/gemini-2.5-flash')[0].content;
+  assert.ok(typeof plain === 'string' && !plain.includes('<<<CACHE>>>'));
+  // 軽い用事は lightModel に回る
+  const ai = new AIc({ provider: 'openrouter', model: 'anthropic/claude-sonnet-5.5', lightModel: 'anthropic/claude-haiku-5.5' });
+  assert.equal(ai.endpoint('vote').model, 'anthropic/claude-haiku-5.5');
+  assert.equal(ai.endpoint('speech').model, 'anthropic/claude-sonnet-5.5');
+  assert.ok(LIGHT_KINDS.includes('night_wolves'));
 });
 
 console.log(`\n${passed} passed`);
