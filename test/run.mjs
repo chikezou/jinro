@@ -833,4 +833,72 @@ await test('考える量：台詞と軽い用事で別々に効く', async () =>
   assert.deepEqual(sent[1].reasoning, { effort: 'low' });
 });
 
+
+const _P2 = await import('../js/prompts.js');
+function P2() { return _P2; }
+function makeHumanWolf(g) {
+  const s = g.s;
+  const o = s.ids.find(x => x !== HUMAN && s.roles[x] === 'wolf');
+  if (s.roles[HUMAN] !== 'wolf') { s.roles[o] = s.roles[HUMAN]; s.roles[HUMAN] = 'wolf'; }
+  s.ids.forEach(id => { delete s.knowledge[id].partners; if (s.roles[id] === 'wolf') s.knowledge[id].partners = s.ids.filter(x => x !== id && s.roles[x] === 'wolf'); });
+  s.secret.plan = E.fakePlan(E.makeRng(1), s.ids, s.roles);
+  return s.ids.find(x => x !== HUMAN && s.roles[x] === 'wolf');
+}
+
+await test('人狼の相談：初夜の顔合わせで仲間と話し、作戦が仲間の担当に反映される', async () => {
+  const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(3) });
+  const g = new Game(ai, { storage: null, rng: E.makeRng(3) });
+  g.start(3, { mode: 'player', name: 'ケン' });
+  const partner = makeHumanWolf(g);
+  const s = g.s;
+  await g.night0();
+  assert.equal(s.await && s.await.act, 'meeting');
+  assert.ok(s.log.some(e => e.type === 'wolfchat' && e.who === partner), '仲間が話しかけてこない');
+  assert.equal(s.secret.plan.seerFaker, partner, '仲間の「占い師を名乗ろうか」が作戦に入っていない');
+  await g.whisper('いや、私が占い師を偽るよ。あなたは私を信じるふりをして。');
+  assert.equal(s.secret.plan.seerFaker, '', '仲間が偽るのをやめていない');
+  assert.ok(s.secret.wolfChat.length >= 3);
+  g.endMeeting();
+  assert.ok(s.pendingNight && !s.await);
+  await g.morning();
+  assert.equal(s.phase, 'day');
+  // 昼の仲間の指示に相談の記録が入り、他の人の指示には入らない
+  const pm = P2().speechMessages(s, partner, { topic: 'x' }).map(m => m.content).join('\n');
+  assert.ok(pm.includes('私が占い師を偽るよ'));
+  s.ids.filter(x => x !== HUMAN && x !== partner).forEach(x => {
+    const m = P2().speechMessages(s, x, { topic: 'x' }).map(m => m.content).join('\n');
+    assert.ok(!m.includes('私が占い師を偽るよ') && !m.includes('ひそひそ'), `${NAME[x]}に人狼の相談が漏れた`);
+  });
+});
+
+await test('人狼の相談：夜にささやくと仲間が答えて提案を更新し、他の AI の呼び出しには一切入らない', async () => {
+  for (let seed = 1; seed <= 25; seed++) {
+    const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(seed) });
+    const g = new Game(ai, { storage: null, rng: E.makeRng(seed) });
+    g.start(seed, { mode: 'player', name: 'ケン' });
+    const partner = makeHumanWolf(g);
+    const s = g.s;
+    await g.night0(); if (s.await) g.endMeeting();
+    await g.morning(); await g.talk();
+    await g.vote(s.ids.find(x => x !== HUMAN && x !== partner && s.status[x].state === 'alive'));
+    if (s.phase === 'revote') await g.vote(s.runoff.find(x => x !== HUMAN) || null);
+    if (s.await && s.await.kind === 'last_words') g.lastWords('');
+    if (s.phase !== 'night' || s.status[HUMAN].state !== 'alive' || s.status[partner].state !== 'alive') continue;
+    await g.night();
+    assert.equal(s.await.act, 'attack');
+    const secret = `秘密の作戦${seed}：明日は黙っていよう`;
+    await g.whisper(secret);
+    assert.ok(s.await.suggestion, '提案がない');
+    g.submitNight(s.await.suggestion);
+    await g.morning();
+    for (const c of g.calls) {
+      if (['summary', 'aftertalk', 'greetings'].includes(c.kind)) continue;
+      const text = c.messages.map(m => m.content).join('\n');
+      const me = PLAYERS.find(p => text.includes(`あなたは${p.name}（`));
+      if (me && me.id === partner) continue;
+      assert.ok(!text.includes(secret), `${c.kind}${me ? '（' + me.name + '）' : ''} に人狼の相談が漏れた`);
+    }
+  }
+});
+
 console.log(`\n${passed} passed`);

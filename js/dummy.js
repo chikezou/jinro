@@ -94,6 +94,12 @@ export function makeDummy(seed = 7, { errorRate = 0.15 } = {}) {
       return { target: t, reason: `${NAME[t]}の今日の発言に矛盾があったから。`, memo: `${NAME[t]}に投票した。` };
     }
 
+    if (kind === 'wolfchat') {
+      const c = (meta.alive || []).filter(x => meta.roles[x] !== 'wolf');
+      const t = pick(c);
+      if (meta.meeting) return { reply: meta.said ? 'わかった、それでいこう。' : '仲間だね。私が占い師を名乗ろうか？', fake: meta.said && meta.said.includes('私が') ? 'none' : 'seer', timing: 'after', memo: '作戦を相談した。' };
+      return { reply: `${NAME[t]}がいいと思う。`, attack: t, fake: '', memo: `${NAME[t]}を狙う相談をした。` };
+    }
     if (kind === 'night_wolves') {
       const c = meta.alive.filter(x => meta.roles[x] !== 'wolf');
       const t = pick(c);

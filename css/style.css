@@ -117,3 +117,7 @@ label { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .private .pv-h { font-size: 11px; color: var(--acc); letter-spacing: .15em; margin-bottom: 4px; }
 .private .pv-role { font: 700 26px var(--serif); color: #f3d79a; letter-spacing: .2em; margin: 2px 0 6px; }
 .private .pv-tx { white-space: pre-wrap; font-size: 14px; color: var(--tx); }
+
+.msg.wolf .bub { background: #2a1617; border-color: #6a2a2e; }
+.msg.wolf .nm { color: #e08a8a; }
+#controls input.whisper { flex: 1; min-width: 220px; }

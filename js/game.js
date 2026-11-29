@@ -597,12 +597,59 @@ export class Game {
     s.await = null;
   }
   // 人間の夜の行動
+  // 人狼どうしの夜の相談。記録は secret に置き、人狼（あなたと仲間）にだけ見せる
+  addWolfChat(who, text) {
+    const s = this.s;
+    const e = { day: s.day, who, text: String(text).slice(0, 300) };
+    (s.secret.wolfChat = s.secret.wolfChat || []).push(e);
+    this.push([{ type: 'wolfchat', who, text: e.text }], s.day === 0 ? '初夜' : `${s.day}日目・夜`);
+  }
+  // あなたが仲間にささやく → 仲間が答える（襲撃先の提案や作戦も更新する）
+  whisper(text) {
+    const t = String(text || '').trim().slice(0, 300);
+    const s = this.s;
+    if (!t || !s || !s.await || s.await.kind !== 'night' || !['attack', 'meeting'].includes(s.await.act)) return Promise.resolve();
+    const partner = (s.knowledge[HUMAN].partners || []).find(x => s.status[x].state === 'alive');
+    if (!partner) return Promise.resolve();
+    return this.run(async () => {
+      this.addWolfChat(HUMAN, t);
+      await this.wolfReply(partner, t, s.await.act === 'meeting');
+    });
+  }
+  async wolfReply(partner, said, meeting) {
+    const s = this.s;
+    const o = await this.ai.json('wolfchat', P.wolfChatMessages(s, partner, meeting), { kind: 'wolfchat', id: partner, said, meeting, alive: E.alive(s), roles: s.roles });
+    if (!o) return;
+    if (typeof o.reply === 'string' && o.reply.trim()) this.addWolfChat(partner, o.reply.trim().replace(/^「|」$/g, ''));
+    if (typeof o.memo === 'string') s.memos[partner] = o.memo.slice(0, 400);
+    if (!meeting && s.await && s.await.act === 'attack' && E.alive(s).includes(o.attack) && !E.isWolf(s, o.attack)) s.await.suggestion = o.attack;
+    // 作戦の変更：仲間が偽って名乗るか、やめるか
+    const plan = s.secret.plan || (s.secret.plan = { seerFaker: '', mediumFaker: '', seerTiming: 'after', mediumTiming: 'after' });
+    for (const role of ['seer', 'medium']) {
+      const key = role === 'seer' ? 'seerFaker' : 'mediumFaker', tk = role === 'seer' ? 'seerTiming' : 'mediumTiming';
+      if (o.fake === role) { plan[key] = partner; if (o.timing === 'first' || o.timing === 'after') plan[tk] = o.timing; }
+      else if ((o.fake === 'none' || (o.fake && o.fake !== role)) && plan[key] === partner) plan[key] = '';
+    }
+    s.secret.planNotes = (s.secret.planNotes || []).concat(o.fake ? [{ day: s.day, who: partner, fake: o.fake, timing: o.timing || '' }] : []);
+  }
+  // 顔合わせを終える
+  endMeeting() {
+    const s = this.s;
+    if (!s || !s.await || s.await.act !== 'meeting') return;
+    this.finishNight(s.partialNight || { attack: '', guard: '', divine: '', talk: '' }, true);
+    this.save(); this.onUpdate();
+  }
+
   submitNight(target) {
     const s = this.s;
     if (!s || !s.await || s.await.kind !== 'night') return;
+    if (s.await.act === 'meeting') return this.endMeeting();
     const acts = { ...(s.partialNight || { attack: '', guard: '', divine: '', talk: '' }) };
     acts[s.await.act] = target || '';
-    if (s.await.act === 'attack' && s.await.talk) acts.talk = `${s.await.talk}（${NAME[HUMAN]}が${NAME[target] || '—'}に決めた）`;
+    if (s.await.act === 'attack') {
+      const chat = (s.secret.wolfChat || []).filter(c => c.day === s.day).map(c => `${NAME[c.who]}「${c.text}」`).join(' ');
+      acts.talk = `${chat || s.await.talk || ''}（${NAME[HUMAN]}が${NAME[target] || '—'}に決めた）`.slice(0, 600);
+    }
     this.finishNight(acts, s.await.first);
     this.save(); this.onUpdate();
   }
@@ -624,8 +671,15 @@ export class Game {
           need.suggestion = E.alive(s).includes(o.attack) && !E.isWolf(s, o.attack) ? o.attack : '';
           need.talk = String(o.talk || '').slice(0, 300);
           if (o.memos) wolves.forEach(w => { if (w !== HUMAN && typeof o.memos[w] === 'string') s.memos[w] = o.memos[w].slice(0, 400); });
+          const partner = wolves.find(w => w !== HUMAN);
+          if (need.talk && partner) this.addWolfChat(partner, need.talk);
         }
       })());
+    } else if (humanWolf && first && wolves.length > 1) {
+      // 初夜の顔合わせ：仲間が先に話しかけ、あなたと作戦を相談する（襲撃はない）
+      need = { act: 'meeting' };
+      const partner = wolves.find(w => w !== HUMAN);
+      jobs.push((async () => { await this.wolfReply(partner, '', true); })());
     } else if (wolves.length && !first) jobs.push((async () => {
       const o = await this.ai.json('night_wolves', P.wolfMessages(s, wolves, first), { wolves, first, alive: E.alive(s), roles: s.roles });
       if (o) {

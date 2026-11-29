@@ -90,6 +90,14 @@ function renderStory() {
         const res = fmt(e.results);
         frag.appendChild(el('span', 'claim', `${NAME[e.who]}が「${ROLES[e.role]}」と名乗り出た${res ? '（' + res + '）' : ''}`));
       }
+    } else if (e.type === 'wolfchat') {
+      // 人狼どうしの相談（あなたと仲間にしか見えない）
+      const m = el('div', 'msg wolf' + (e.who === HUMAN ? ' me' : ''));
+      m.appendChild(avImg(e.who, 'normal'));
+      const b = el('div', 'bub');
+      b.append(el('div', 'nm', `${NAME[e.who]}（ひそひそ）`), el('div', 'tx', e.text));
+      m.appendChild(b);
+      frag.appendChild(m);
     } else if (e.type === 'private') {
       const d = el('div', 'private');
       d.appendChild(el('div', 'pv-h', 'あなただけに見えています'));
@@ -196,7 +204,7 @@ function renderBoard() {
   if (settings.showSecrets) parts.push(secretSection(s));
   b.replaceChildren(...parts);
 }
-const KIND = { speech: '発言', vote: '投票', director: '進行役', night_wolves: '人狼', night_seer: '占い', night_guard: '護衛', gm: 'GM', summary: '総括', greetings: 'あいさつ', aftertalk: '感想戦' };
+const KIND = { wolfchat: '人狼の相談', speech: '発言', vote: '投票', director: '進行役', night_wolves: '人狼', night_seer: '占い', night_guard: '護衛', gm: 'GM', summary: '総括', greetings: 'あいさつ', aftertalk: '感想戦' };
 
 // 参加モード：自分だけが知っていること
 function mySection(s) {
@@ -352,6 +360,9 @@ function humanNight(s) {
   const w = s.await;
   const al = s.ids.filter(id => s.status[id].state === 'alive' && id !== HUMAN);
   let ids = al, text = '';
+  if (w.act === 'meeting') {
+    return [el('span', 'note', '初夜の顔合わせ。仲間の人狼と作戦を相談できます（襲撃はありません）。'), ...whisperBox(), (() => { const b = el('button', '', '相談を終える'); b.type = 'button'; b.disabled = game.busy; b.onclick = () => game.endMeeting(); return b; })()];
+  }
   if (w.act === 'divine') {
     const seen = s.knowledge[HUMAN].seer.map(x => x.target);
     ids = al.filter(x => !seen.includes(x));
@@ -362,16 +373,24 @@ function humanNight(s) {
     text = '人狼として、今夜襲う1人を選んでください。';
   }
   const out = [el('span', 'note', text)];
-  if (w.act === 'attack' && w.talk) {
-    const partner = (s.knowledge[HUMAN].partners || []).find(x => s.status[x].state === 'alive');
-    out.push(el('span', 'line', `${NAME[partner] || '仲間'}（ひそひそと）「${w.talk}」`));
-  }
+  const partner = (s.knowledge[HUMAN].partners || []).find(x => s.status[x].state === 'alive');
+  if (w.act === 'attack' && partner) out.push(...whisperBox());
   const sel = selectOf(ids, { pre: w.suggestion });
   const b = el('button', '', '決める');
   b.type = 'button'; b.disabled = game.busy;
   b.onclick = () => game.submitNight(sel.value);
   out.push(sel, b);
   return out;
+}
+
+// 仲間にささやく入力欄
+function whisperBox() {
+  const inp = el('input'); inp.type = 'text'; inp.maxLength = 300; inp.placeholder = '仲間にささやく（例：占い師を名乗った黒田さんを狙おう）'; inp.className = 'whisper';
+  const b = el('button', 'ghost', 'ささやく'); b.type = 'button'; b.disabled = game.busy;
+  const send = () => { const v = inp.value.trim(); if (v) game.whisper(v); };
+  b.onclick = send;
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); send(); } });
+  return [inp, b];
 }
 
 async function act(a) {

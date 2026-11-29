@@ -35,7 +35,19 @@ const OUT = process.env.SHOTS || '/tmp/shots';
     if (a.includes('aftertalk')) break;
     if (process.env.TRACE) console.log(i, a.join(','), JSON.stringify(s));
     if (a[0] === 'human_vote') { await p.locator('#controls select').selectOption({ index: 1 }); await p.getByRole('button', { name: /投票する|決選投票に入れる/ }).click(); await confirm(); voted++; continue; }
-    if (a[0] === 'human_night') { nights++; if (nights === 1) await p.screenshot({ path: OUT + '/p3-night-' + (process.env.ROLE || 'x') + '.png' }); await click('決める'); continue; }
+    if (a[0] === 'human_night') {
+      nights++;
+      const act = await p.evaluate(() => window.__game.s.await.act);
+      if (act === 'meeting' || act === 'attack') {
+        if (await p.locator('input.whisper').count()) {
+          await p.fill('input.whisper', act === 'meeting' ? '私が占い師を偽るよ。' : '名乗り出た人を狙おう。');
+          await p.getByRole('button', { name: 'ささやく' }).click(); await p.waitForTimeout(150); await idle();
+        }
+      }
+      if (nights <= 2) await p.screenshot({ path: OUT + '/p3-night-' + (process.env.ROLE || 'x') + '-' + nights + '.png' });
+      await click(act === 'meeting' ? '相談を終える' : '決める');
+      continue;
+    }
     if (a[0] === 'human_last_words') { await p.fill('#ask-input', 'あとは頼んだよ。'); await p.press('#ask-input', 'Enter'); await idle(); continue; }
     if (a.includes('talk')) {
       if (s.can && !spoke) {

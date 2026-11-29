@@ -210,6 +210,8 @@ export function roleSheet(s, id) {
     if (n.length) L.push('これまでの襲撃：' + n.join('、'));
     L.push(WOLF_THEORY);
     L.push(...fakeOrder(s, id));
+    const chat = (s.secret && s.secret.wolfChat || []).slice(-12);
+    if (chat.length) L.push('仲間との夜の相談（ほかの人は知らない。決めた作戦は昼もそれに沿って動く）：\n' + chat.map(c => `${c.day === 0 ? '初夜' : c.day + '日目の夜'} ${NAME[c.who]}「${c.text}」`).join('\n'));
   }
   if (r === 'madman') {
     L.push('あなたは狂人。占われても人間と出る人間だが、人狼側の勝利を望んでいる。人狼が誰かは知らない。夜の能力はない。');
@@ -437,7 +439,9 @@ export function fullTruth(s) {
   const L = [];
   L.push('配役：' + idsOf(s).map(id => `${NAME[id]}=${roleName(s.roles[id])}`).join('、'));
   const plan = s.secret && s.secret.plan;
-  if (plan) L.push(`人狼側の作戦（ゲーム開始時に決まっていた）：占い師を偽る担当=${plan.seerFaker ? NAME[plan.seerFaker] : 'なし'}、霊媒師を偽る担当=${plan.mediumFaker ? NAME[plan.mediumFaker] : 'なし'}（名乗るタイミング：占い師=${plan.seerTiming === 'first' ? '先に名乗る' : '本物の後に対抗'}、霊媒師=${plan.mediumTiming === 'first' ? '先に名乗る' : '本物の後に対抗'}）`);
+  const wc = (s.secret && s.secret.wolfChat) || [];
+  if (wc.length) L.push('人狼どうしの夜の相談：' + wc.slice(-16).map(c => `${c.day === 0 ? '初夜' : c.day + '日目の夜'} ${NAME[c.who]}「${c.text}」`).join(' '));
+  if (plan) L.push(`人狼側の作戦（ゲーム開始時に決まっていた。夜の相談で変わることがある）：占い師を偽る担当=${plan.seerFaker ? NAME[plan.seerFaker] : 'なし'}、霊媒師を偽る担当=${plan.mediumFaker ? NAME[plan.mediumFaker] : 'なし'}（名乗るタイミング：占い師=${plan.seerTiming === 'first' ? '先に名乗る' : '本物の後に対抗'}、霊媒師=${plan.mediumTiming === 'first' ? '先に名乗る' : '本物の後に対抗'}）`);
   s.secret.nights.forEach(n => {
     L.push(`${n.day === 0 ? '初夜' : n.day + '日目の夜'}：襲撃=${n.attack ? NAME[n.attack] : 'なし'}／護衛=${n.guard ? NAME[n.guard] : 'なし'}／占い=${n.divine ? NAME[n.divine] : 'なし'}／死者=${n.killed ? NAME[n.killed] : 'なし'}${n.talk ? '／人狼の相談：' + n.talk : ''}`);
   });
@@ -560,4 +564,32 @@ ${publicFacts(s)}`;
 export function greetingActors(s) {
   const fell = s.leaver || 'hayakawa';
   return [fell, ...idsOf(s).filter(id => id !== HUMAN)];
+}
+
+// 人狼の仲間（AI）が、人狼のプレイヤーと夜にひそひそ相談する
+export function wolfChatMessages(s, id, meeting) {
+  const others = alive(s).filter(x => !(s.roles[x] === 'wolf'));
+  const system = `${common(s)}
+${CACHE_MARK}
+
+${selfSheet(s, id)}
+
+${roleSheet(s, id)}
+
+あなたのメモ：
+${s.memos[id] || '（まだない）'}
+
+今は${meeting ? '初夜。GMから役職を告げられたあと、仲間の人狼' : '夜。仲間の人狼'}の${NAME[HUMAN]}さんと、ほかの人には聞こえないようにひそひそ相談している。
+${meeting ? '今夜は襲撃はない。顔合わせとして、これからの作戦（どちらかが占い師や霊媒師を偽って名乗るか、名乗るなら先か後か、昼はお互いどう振る舞うか、誰を疑う流れにするか）を話す。' : `今夜襲う1人を一緒に決める。候補：${others.map(x => `${NAME[x]}=${x}`).join('、')}。`}
+${NAME[HUMAN]}さんの言うことに耳を傾け、賛成でも反対でも、理由を添えて短く答える。最後に決めるのは${NAME[HUMAN]}さん。
+あなた自身が占い師や霊媒師を偽ると決めたら fake にその役職を、やめると決めたら "none" を書く（${NAME[HUMAN]}さんが偽ると言ったなら、あなたは同じ役職を偽らないのが普通）。
+返答は JSON だけ：{"reply": "${NAME[HUMAN]}さんへのひそひそ声（1〜3文、120字まで。口調は自分の人柄のまま）", ${meeting ? '' : '"attack": "今の時点で襲うのがよいと思う人物id", '}"fake": "seer / medium / none / 空文字（変更なし）", "timing": "first（先に名乗る）/ after（本物の後に対抗）/ 空文字", "memo": "メモの更新版（決めた作戦を必ず書く。200字まで）"}`;
+  const user = `【公開情報】
+${publicFacts(s)}
+
+【これまでの会話（昼）】
+${publicLog(s, { prevLines: 0, todayLines: 40 })}
+
+${(s.secret.wolfChat || []).filter(c => c.day === s.day).length ? '【今夜の相談】\n' + (s.secret.wolfChat || []).filter(c => c.day === s.day).map(c => `${NAME[c.who]}「${c.text}」`).join('\n') : `【今夜の相談】まだ始まっていない。あなたから${NAME[HUMAN]}さんに話しかける。`}`;
+  return [{ role: 'system', content: system }, { role: 'user', content: user }];
 }
