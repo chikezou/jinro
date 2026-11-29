@@ -748,4 +748,21 @@ await test('GMにみんなの前で確認：プレイヤーも AI も聞け、�
   assert.ok(asked > 0, 'AI が一度も GM に確認しなかった');
 });
 
+
+await test('提案への反応：プレイヤーが提案すると、次の巡の最初の2人がそれに賛否を答える論点になる', async () => {
+  const { proposalKind } = await import('../js/game.js');
+  ['占い師以外は、全員が投票先を先に言ってから議論しませんか？', '今日は黙っている人から順番に話すのはどうかな。', '作戦なんだけど、名乗っていない人の中から選ぼう。'].forEach(t => assert.equal(proposalKind(t), 'proposal', t));
+  assert.equal(proposalKind('みんなはレンさんのことどう思う？'), 'question');
+  assert.equal(proposalKind('レンさんが怪しいと思います。'), '');
+  const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(1) });
+  const g = new Game(ai, { storage: null, rng: E.makeRng(1) });
+  g.start(1, { mode: 'player', name: 'ケン' });
+  await g.night0(); if (g.s.await) g.submitNight(E.alive(g.s).find(x => x !== HUMAN)); await g.morning();
+  await g.talk(); await g.talk();
+  g.say('提案なんだけど、今日は名乗っていない人の中から投票先を選びませんか？');
+  const plan = g.codePlan(4, {}, false);
+  assert.ok(plan[0].topic.includes('ケンさんの提案') && plan[1].topic.includes('ケンさんの提案'), JSON.stringify(plan.map(p => p.topic)));
+  assert.ok(!plan[2].topic.includes('提案'));
+});
+
 console.log(`\n${passed} passed`);

@@ -227,9 +227,20 @@ export class Game {
     if (s.talks === 1 && killed) topics.push(`${NAME[killed]}が襲われたことについて、なぜ狙われたと思うかを話す`);
     if (s.talks === 1 && exiledY) topics.push(`昨日${NAME[exiledY]}を追放した判断を振り返る`);
     const narrowing = this.talkProgress() >= 0.75 ? '今日の投票先の候補を絞る。自分が今日投票したい人を一人はっきり挙げ、理由を言う' : '';
-    return order.slice(0, n).map((id, i) => ({
+    // 直前の発言が提案や皆への問いかけなら、次の巡の最初の人たちがそれに答える
+    const lastSpeech = recent[recent.length - 1];
+    const ask = lastSpeech && proposalKind(lastSpeech.text);
+    const quote = ask ? `「${lastSpeech.text.slice(0, 40)}${lastSpeech.text.length > 40 ? '…' : ''}」` : '';
+    const replyTopic = ask === 'proposal'
+      ? `${NAME[lastSpeech.who]}さんの提案${quote}に、賛成か反対かを、良い点と悪い点を比べて答える。賛成なら、どう進めるかも一言`
+      : ask === 'question' ? `${NAME[lastSpeech.who]}さんの皆への問いかけ${quote}に、自分の考えで答える` : '';
+    const replies = ask ? (ask === 'proposal' ? 2 : 1) : 0;
+    const picked = order.slice(0, n);
+    return picked.map((id, i) => ({
       id,
-      topic: (lastH && lastH.text.includes(NAME[id]) && i === 0) ? `${NAME[HUMAN]}さんに名指しされたことに答える` : topics[i] || narrowing
+      topic: (lastH && lastH.text.includes(NAME[id]) && i === 0) ? `${NAME[HUMAN]}さんに名指しされたことに答える`
+        : (i < replies && lastSpeech.who !== id) ? replyTopic
+        : topics[i] || narrowing
         || (afterReport ? '報告された結果を受けて、その先（誰を疑うか、どう動くか）を話す。結果そのものは繰り返さない' : '') || (named.has(id) ? '名指しされたことに答える。同じ指摘の繰り返しは避け、話を前に進める' : '直前までの発言に応じ、誰か一人への疑いか信頼を、具体的な根拠つきで述べる'),
     }));
   }
@@ -732,6 +743,14 @@ export function echoedResults(s, id, speech) {
     if (m && !/(なら|としたら|とすると|とすれば|もし|仮に)/.test(t.slice(Math.max(0, m.index - 6), m.index + m[0].length + 6))) out.push(m[0]);
   });
   return out;
+}
+
+// 発言が「進め方・作戦の提案」か「皆への問いかけ」かを見分ける
+export function proposalKind(t) {
+  const x = String(t || '');
+  if (/(提案|作戦|方針|しませんか|しましょう|しようよ|しよう[。！!？?]|してみない|してみません|どうかな|どうでしょう|はどう[？?]|べきだと思|っていうのは|ことにしない|ことにしませんか|順番に|全員で)/.test(x)) return 'proposal';
+  if (/(みんな|皆さん|皆|全員|誰か)[^。]{0,20}(どう思|意見|考え|教えて)/.test(x)) return 'question';
+  return '';
 }
 
 export function misreadsMadman(t) {
