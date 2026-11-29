@@ -926,4 +926,11 @@ await test('あなた視点：本物・偽者・村人・人狼それぞれの�
   assert.ok(!P.speechMessages(s, w2, { topic: 'x' })[0].content.includes('あなたの占いでは逆'));
 });
 
+
+await test('通信：キーの利用上限による 402 を見分ける', async () => {
+  const { readError } = await import('../js/ai.js');
+  const e = await readError(new Response(JSON.stringify({ error: { message: 'This request requires more credits, or fewer max_tokens. You requested up to 3000 tokens, but can only afford 801.' } }), { status: 402 }));
+  assert.equal(e.kind, 'keylimit');
+});
+
 console.log(`\n${passed} passed`);

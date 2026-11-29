@@ -492,7 +492,7 @@ const form = $('settings-form');
 function openSettings() {
   const f = form.elements;
   form.querySelectorAll('input[name=provider]').forEach(r => { r.checked = r.value === settings.provider; });
-  ['model', 'fallbackModels', 'lightModel', 'reasoning', 'reasoningLight', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'speakersPerRound', 'director', 'firstTime', 'nudgeAfter'].forEach(k => { if (f[k]) f[k].value = settings[k] ?? DEFAULT_SETTINGS[k] ?? ''; });
+  ['model', 'fallbackModels', 'lightModel', 'reasoning', 'reasoningLight', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'keyLimit', 'speakersPerRound', 'director', 'firstTime', 'nudgeAfter'].forEach(k => { if (f[k]) f[k].value = settings[k] ?? DEFAULT_SETTINGS[k] ?? ''; });
   f.showSecrets.checked = !!settings.showSecrets;
   syncSettingsUI();
   $('settings').showModal();
@@ -510,7 +510,7 @@ function syncSettingsUI() {
 form.addEventListener('change', () => {
   const f = form.elements;
   settings.provider = form.querySelector('input[name=provider]:checked')?.value || settings.provider;
-  ['model', 'fallbackModels', 'lightModel', 'reasoning', 'reasoningLight', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'director', 'firstTime', 'nudgeAfter'].forEach(k => { if (f[k]) settings[k] = f[k].value; });
+  ['model', 'fallbackModels', 'lightModel', 'reasoning', 'reasoningLight', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'keyLimit', 'director', 'firstTime', 'nudgeAfter'].forEach(k => { if (f[k]) settings[k] = f[k].value; });
   settings.speakersPerRound = Math.max(2, Math.min(6, +f.speakersPerRound.value || 4));
   settings.showSecrets = f.showSecrets.checked;
   saveSettings();
@@ -519,7 +519,7 @@ form.addEventListener('change', () => {
 });
 $('btn-settings').onclick = openSettings;
 $('ver').textContent = document.documentElement.dataset.version || '—';
-$('or-login').onclick = () => { saveSettings(); startLogin(); };
+$('or-login').onclick = () => { saveSettings(); startLogin(settings.keyLimit || '5'); };
 $('or-logout').onclick = () => { saveKey(''); syncSettingsUI(); render(); };
 $('load-models').onclick = async () => {
   $('model-note').textContent = '取得中…';

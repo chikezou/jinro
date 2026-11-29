@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS = {
   ollamaUrl: 'http://localhost:11434/v1/chat/completions',
   ollamaModel: 'qwen2.5:7b',
   keyStore: 'local', // 'local' | 'session'
+  keyLimit: '5', // ログイン時に作るキーの利用上限（ドル）。'none' で上限なし
   speakersPerRound: 4,
   nudgeAfter: '2', // GM が投票を促すまでの、1人あたりの平均発言回数
   director: 'code', // 'code'（呼び出しを節約）| 'ai'
@@ -36,7 +37,7 @@ export function saveKey(key, where = 'local') {
 function b64url(buf) {
   return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
-export async function startLogin() {
+export async function startLogin(limit = '5') {
   const v = new Uint8Array(48); crypto.getRandomValues(v);
   const verifier = b64url(v);
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
@@ -45,7 +46,7 @@ export async function startLogin() {
   const cb = location.origin + location.pathname;
   const q = new URLSearchParams({
     callback_url: cb, code_challenge: challenge, code_challenge_method: 'S256', state,
-    key_label: '洋館人狼事件', expiration: '30-days', limit: '5',
+    key_label: '洋館人狼事件', expiration: '30-days', ...(limit && limit !== 'none' ? { limit: String(limit) } : {}),
   });
   location.href = 'https://openrouter.ai/auth?' + q.toString();
 }
@@ -142,6 +143,11 @@ export class AI {
     const waits = [5, 12, 25, 45];
     let err = r.ok ? null : await readError(r);
     // 同時に走っている呼び出しの分で残高が足りないと言われたら、少し待ってやり直す
+    // キーの上限が近いときは、返事の長さを払える範囲に縮めて1回だけやり直す
+    if (r.status === 402 && err.kind === 'keylimit') {
+      const afford = +((err.message.match(/afford (\d+)/) || [])[1] || 0);
+      if (afford >= 600) { body.max_tokens = afford - 20; r = await this.post(ep, body); err = r.ok ? null : await readError(r); }
+    }
     for (let i = 0; i < 3 && r.status === 402 && err.kind === 'inflight'; i++) {
       await sleep(3000 + i * 3000);
       r = await this.post(ep, body);
@@ -164,6 +170,7 @@ export class AI {
         : err.kind === 'per_min' ? '。1分あたりの上限（20回）に達しました。1分ほど待ってから押してください'
         : r.status === 429 ? `。${err.provider ? err.provider + ' が' : '提供元が'}混んでいます。少し待つか、設定で別のモデルを選んでください${body.models ? '（予備のモデルも混んでいました）' : ''}`
         : r.status === 401 ? '。もう一度ログインしてください'
+        : r.status === 402 && err.kind === 'keylimit' ? '。このゲーム用のキーの利用上限に近づいています（アカウントの残高とは別の上限です）。OpenRouter のキーの設定で上限を上げるか空欄にするか、「設定」からログインし直して新しいキーを作ってください'
         : r.status === 402 && err.kind === 'inflight' ? '。同時に走っている呼び出しの分で、残高の見積もりが足りなくなりました。少し待ってからもう一度押してください。続くようなら、設定の「1巡で話す人数」を減らすか、クレジットを追加してください'
         : r.status === 402 ? '。残高が足りません。無料モデル（:free）を選ぶか、クレジットを追加してください' : '';
       throw new Error(`AIの呼び出しに失敗しました（${r.status}）${err.message ? '：' + err.message : ''}${hint}`);
@@ -192,7 +199,8 @@ export async function readError(r) {
   const message = String(e.message || '').slice(0, 200);
   const all = message + ' ' + raw;
   const kind = /per-day|per_day|free-models-per-day/i.test(all) ? 'per_day' : /per-min|per_min|free-models-per-min/i.test(all) ? 'per_min'
-    : /in-flight|in flight/i.test(all) ? 'inflight' : 'other';
+    : /in-flight|in flight/i.test(all) ? 'inflight'
+    : /can only afford|fewer max_tokens|key limit|limit exceeded/i.test(all) ? 'keylimit' : 'other';
   return { message: message + (md.provider_name ? `［${md.provider_name}］` : ''), provider: md.provider_name || '', kind };
 }
 
