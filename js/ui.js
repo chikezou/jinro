@@ -392,8 +392,8 @@ function startGame(mode) {
 function alertText(t) { notice = t; render(); notice = ''; }
 
 function readyToCall() {
-  if (settings.provider === 'openrouter') return !!loadKey() && !!settings.model;
-  if (settings.provider === 'custom') return !!settings.customUrl && !!settings.model;
+  if (settings.provider === 'openrouter') return !!loadKey() && !!String(settings.model || settings.lightModel || '').trim();
+  if (settings.provider === 'custom') return !!settings.customUrl && !!String(settings.model || settings.lightModel || '').trim();
   return true;
 }
 

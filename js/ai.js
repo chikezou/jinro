@@ -93,7 +93,8 @@ export class AI {
 
   endpoint(kind) {
     const s = this.settings;
-    const model = LIGHT_KINDS.includes(kind) && s.lightModel ? s.lightModel : s.model;
+    const main = String(s.model || '').trim(), light = String(s.lightModel || '').trim();
+    const model = (LIGHT_KINDS.includes(kind) && light ? light : main) || light;
     if (s.provider === 'openrouter') return { url: OR_BASE + '/chat/completions', key: loadKey(), model };
     if (s.provider === 'custom') return { url: s.customUrl, key: s.customKey, model };
     if (s.provider === 'ollama') return { url: s.ollamaUrl, key: '', model: s.ollamaModel };
@@ -121,6 +122,7 @@ export class AI {
       return text;
     }
     const ep = this.endpoint(kind);
+    if (!ep.model) throw new Error('モデルが選ばれていません。「設定」の「モデル」欄に、使うモデル名（例：deepseek/deepseek-v4-flash）を入れてください');
     if (ep.url.includes('openrouter.ai') && !ep.key) throw new Error('OpenRouter にログインしていません');
     // 返事の長さの上限。指定しないと OpenRouter はモデルの最大長で費用を見積もり、
     // 同時に走る呼び出しの分まで残高を押さえてしまう（残高があっても 402 になる）
@@ -130,7 +132,7 @@ export class AI {
       if (this.settings.reasoning === 'none') body.reasoning = { effort: 'none' };
     }
     if (ep.url.includes('openrouter.ai')) body.usage = { include: true };
-    const fb = String(this.settings.fallbackModels || '').split(/[,\s]+/).filter(m => m && m !== ep.model);
+    const fb = String(this.settings.fallbackModels || '').split(/[,\s、]+/).map(m => m.trim()).filter(m => m && m !== ep.model);
     if (ep.url.includes('openrouter.ai') && fb.length) body.models = [ep.model, ...fb].slice(0, 3); // 混雑時に自動で切り替え
     let r = await this.post(ep, body);
     if (r.status === 400) { delete body.response_format; delete body.reasoning; r = await this.post(ep, body); } // JSON モードや考える量の指定に非対応のモデル

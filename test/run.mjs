@@ -795,4 +795,13 @@ await test('費用：Claude では共通部分にキャッシュの目印が付�
   assert.ok(LIGHT_KINDS.includes('night_wolves'));
 });
 
+
+await test('通信：モデル名の空白を取り除き、メインが空なら軽い用事のモデルを使い、両方空なら送らない', async () => {
+  const { AI: AIc } = await import('../js/ai.js');
+  assert.equal(new AIc({ provider: 'openrouter', model: ' deepseek/deepseek-v4-flash ' }).endpoint('speech').model, 'deepseek/deepseek-v4-flash');
+  assert.equal(new AIc({ provider: 'openrouter', model: '', lightModel: 'anthropic/claude-haiku-5.5' }).endpoint('speech').model, 'anthropic/claude-haiku-5.5');
+  const ai = new AIc({ provider: 'openrouter', model: '', lightModel: '' });
+  await assert.rejects(() => ai.raw('speech', [{ role: 'user', content: 'x' }], {}), /モデルが選ばれていません/);
+});
+
 console.log(`\n${passed} passed`);
