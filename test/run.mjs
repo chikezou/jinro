@@ -901,4 +901,29 @@ await test('人狼の相談：夜にささやくと仲間が答えて提案を�
   }
 });
 
+
+await test('あなた視点：本物・偽者・村人・人狼それぞれの立場から確実に言えることを本人だけに渡す', async () => {
+  const P = await import('../js/prompts.js');
+  const s = E.newGame(9);
+  const by = r => s.ids.filter(x => s.roles[x] === r);
+  const seer = by('seer')[0], mad = by('madman')[0], [w1, w2] = by('wolf'), v = by('villager')[0];
+  s.day = 1;
+  s.knowledge[seer].seer.push({ day: 0, target: v, wolf: false });
+  E.recordClaim(s, seer, { role: 'seer', results: [{ target: v, wolf: false }] });
+  E.recordClaim(s, mad, { role: 'seer', results: [{ target: v, wolf: true }, { target: w1, wolf: false }] });
+  const real = P.viewpoint(s, seer).join('\n');
+  assert.ok(real.includes(`${NAME[mad]}は占い師を名乗っているが、本物はあなたなので、あなた視点で${NAME[mad]}は偽者＝人狼か狂人`));
+  assert.ok(real.includes(`${NAME[mad]}は${NAME[v]}を「人狼だった」と言ったが、あなたの占いでは逆なので、その結果は嘘`));
+  assert.ok(real.includes('あなた視点の人狼の候補') && real.includes(`${NAME[mad]}（偽者）`) && !real.includes(`候補（生きている人から、あなたと、あなたが人間だと占った人を除く）：${NAME[v]}`));
+  const fake = P.viewpoint(s, mad).join('\n');
+  assert.ok(fake.includes(`あなたは占い師を偽っている。本物として振る舞うなら、${NAME[seer]}を「偽者＝人狼か狂人」だと言い張るのが筋`));
+  const vil = P.viewpoint(s, v).join('\n');
+  assert.ok(vil.includes(`${NAME[mad]}はあなたを「人狼だった」と言ったが、あなたは人狼ではないので、あなた視点で${NAME[mad]}は確実に偽者`));
+  const wolf = P.viewpoint(s, w1).join('\n');
+  assert.ok(wolf.includes(`${NAME[mad]}はあなたを「人狼ではない」と言った。あなたは人狼なので`));
+  // 本人の指示にだけ入る
+  assert.ok(P.speechMessages(s, seer, { topic: 'x' })[0].content.includes('あなた視点で確実に言えること'));
+  assert.ok(!P.speechMessages(s, w2, { topic: 'x' })[0].content.includes('あなたの占いでは逆'));
+});
+
 console.log(`\n${passed} passed`);

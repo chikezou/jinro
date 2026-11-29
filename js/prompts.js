@@ -226,7 +226,55 @@ export function roleSheet(s, id) {
   } else {
     L.push('あなたはまだ役職を名乗っていない。');
   }
+  const view = viewpoint(s, id);
+  if (view.length) L.push('あなた視点で確実に言えること（あなたしか知らない事実から導いた結論。発言や投票の土台にする）：\n' + view.map(x => '- ' + x).join('\n'));
   return L.join('\n');
+}
+
+// その人の立場（自分の役職・自分の結果・自分の名乗り）から確実に言えることを、コードが導く
+export function viewpoint(s, id) {
+  const out = [];
+  const r = s.roles[id];
+  const k = s.knowledge[id] || {};
+  const al = alive(s);
+  const claimersOf = role => [...new Set(s.claims.filter(c => c.role === role && c.who !== id).map(c => c.who))];
+  const myRoleClaims = [...new Set(s.claims.filter(c => c.who === id).map(c => c.role))];
+  // 1) 同じ役職を名乗った人
+  for (const role of ['seer', 'medium', 'guard']) {
+    const others = claimersOf(role);
+    if (!others.length) continue;
+    const names = others.map(x => NAME[x]).join('と');
+    if (r === role) out.push(`${names}は${roleName(role)}を名乗っているが、本物はあなたなので、あなた視点で${names}は偽者＝人狼か狂人。`);
+    else if (myRoleClaims.includes(role)) out.push(`あなたは${roleName(role)}を偽っている。本物として振る舞うなら、${names}を「偽者＝人狼か狂人」だと言い張るのが筋。${r === 'wolf' ? `（本当は、${names}は本物か、狂人か、仲間の人狼）` : ''}`);
+  }
+  // 2) 自分についての結果
+  s.claims.filter(c => c.who !== id && (c.role === 'seer' || c.role === 'medium')).forEach(c => (c.results || []).filter(x => x.target === id).forEach(x => {
+    if (x.wolf && r !== 'wolf') out.push(`${NAME[c.who]}はあなたを「人狼だった」と言ったが、あなたは人狼ではないので、あなた視点で${NAME[c.who]}は確実に偽者（人狼か狂人）。`);
+    if (!x.wolf && r === 'wolf') out.push(`${NAME[c.who]}はあなたを「人狼ではない」と言った。あなたは人狼なので、${NAME[c.who]}は偽者（狂人か仲間）。ただしそれを口にしてはいけない。`);
+  }));
+  // 3) 自分の能力の結果から
+  if (r === 'seer' && k.seer && k.seer.length) {
+    const human = k.seer.filter(x => !x.wolf).map(x => x.target), wolf = k.seer.filter(x => x.wolf).map(x => x.target);
+    if (wolf.length) out.push(`あなたの占いで人狼だと分かったのは${wolf.map(x => NAME[x]).join('、')}。あなた視点では確実に人狼。`);
+    // 同じ役職を名乗る偽者の結果があなたの結果と食い違っていれば、それも嘘
+    s.claims.filter(c => c.role === 'seer' && c.who !== id).forEach(c => (c.results || []).forEach(x => {
+      const mine = k.seer.find(y => y.target === x.target);
+      if (mine && mine.wolf !== x.wolf) out.push(`${NAME[c.who]}は${NAME[x.target]}を「${yesno(x.wolf)}」と言ったが、あなたの占いでは逆なので、その結果は嘘。`);
+    }));
+    const fakes = claimersOf('seer');
+    const left = al.filter(x => x !== id && !human.includes(x));
+    if (left.length) out.push(`あなた視点の人狼の候補（生きている人から、あなたと、あなたが人間だと占った人を除く）：${left.map(x => NAME[x] + (fakes.includes(x) ? '（偽者）' : '')).join('、')}。`);
+  }
+  if (r === 'medium' && k.medium && k.medium.length) {
+    s.claims.filter(c => c.role === 'medium' && c.who !== id).forEach(c => (c.results || []).forEach(x => {
+      const mine = k.medium.find(y => y.target === x.target);
+      if (mine && mine.wolf !== x.wolf) out.push(`${NAME[c.who]}は${NAME[x.target]}を「${yesno(x.wolf)}」と言ったが、あなたの霊媒では逆なので、その結果は嘘。`);
+    }));
+    const wolvesOut = k.medium.filter(x => x.wolf).length;
+    out.push(`あなたの霊媒では、これまでに追放された人のうち人狼は${wolvesOut}人。残る人狼はあと${Math.max(0, 2 - wolvesOut)}人（襲われた人は人狼ではない）。`);
+  }
+  if (r === 'guard' && k.guard) k.guard.filter(x => x.success).forEach(x => out.push(`${x.day}日目の夜、あなたが守った${NAME[x.target]}は人狼に狙われていた＝あなた視点で確実に人狼ではない。`));
+  return [...new Set(out)];
 }
 
 const common = s => `舞台は現代の山奥の洋館。正体不明のGM（老紳士）に集められた10人が、命を懸けた人狼ゲームを強いられている。
