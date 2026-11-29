@@ -8,7 +8,8 @@ export const DEFAULT_SETTINGS = {
   model: '', // 遊ぶ人が選ぶ
   fallbackModels: '', // 混雑時の予備（カンマ区切り、OpenRouter のみ）
   lightModel: '', // 投票・夜の行動・GM などの軽い用事に使うモデル（空ならメインと同じ）
-  reasoning: 'auto', // 考える量：auto（おまかせ）| low（少なめ）| none（なし）
+  reasoning: 'auto', // 台詞などの考える量：auto（おまかせ）| low（少なめ）| none（なし）
+  reasoningLight: 'low', // 軽い用事（投票・夜の行動・GM など）の考える量
   customUrl: 'https://openrouter.ai/api/v1/chat/completions',
   customKey: '',
   ollamaUrl: 'http://localhost:11434/v1/chat/completions',
@@ -128,8 +129,9 @@ export class AI {
     // 同時に走る呼び出しの分まで残高を押さえてしまう（残高があっても 402 になる）
     const body = { model: ep.model, messages: prepareMessages(messages, ep.model), temperature: this.settings.temperature, response_format: { type: 'json_object' }, max_tokens: maxTokens(kind) };
     if (ep.url.includes('openrouter.ai')) {
-      if (this.settings.reasoning === 'low') body.reasoning = { effort: 'low' };
-      if (this.settings.reasoning === 'none') body.reasoning = { effort: 'none' };
+      const eff = LIGHT_KINDS.includes(kind) ? (this.settings.reasoningLight || 'low') : this.settings.reasoning;
+      if (eff === 'low') body.reasoning = { effort: 'low' };
+      if (eff === 'none') body.reasoning = { effort: 'none' };
     }
     if (ep.url.includes('openrouter.ai')) body.usage = { include: true };
     const fb = String(this.settings.fallbackModels || '').split(/[,\s、]+/).map(m => m.trim()).filter(m => m && m !== ep.model);

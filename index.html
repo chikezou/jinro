@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja" data-version="beb076a">
+<html lang="ja" data-version="ba0b3ee">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -8,7 +8,7 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/ai.js": "./js/ai.js?v=8849c386",
+    "./js/ai.js": "./js/ai.js?v=28b35a41",
     "./js/data.js": "./js/data.js?v=2eb84b15",
     "./js/dummy.js": "./js/dummy.js?v=aecaafed",
     "./js/engine.js": "./js/engine.js?v=52cea899",
@@ -16,7 +16,7 @@
     "./js/portraits.js": "./js/portraits.js?v=2f79e9fe",
     "./js/prompts.js": "./js/prompts.js?v=b67a17cd",
     "./js/script.js": "./js/script.js?v=ec530c4f",
-    "./js/ui.js": "./js/ui.js?v=20345422"
+    "./js/ui.js": "./js/ui.js?v=dc5035bc"
   }
 }
 </script>
@@ -105,11 +105,18 @@
       <label>軽い用事のモデル（投票・夜の行動・GMの答え。空ならメインと同じ）
         <input name="lightModel" list="models" placeholder="例：anthropic/claude-haiku-5.5" autocomplete="off">
       </label>
-      <label>考える量
+      <label>考える量（台詞・総括・感想戦）
         <select name="reasoning">
-          <option value="auto">おまかせ（モデルの初期設定）</option>
-          <option value="low">少なめ（安く速い）</option>
+          <option value="auto">おまかせ（モデルの初期設定。会話が崩れにくい）</option>
+          <option value="low">少なめ（安く速いが、会話が崩れることがある）</option>
           <option value="none">なし（いちばん安い。対応モデルのみ）</option>
+        </select>
+      </label>
+      <label>考える量（投票・夜の行動・GMの答え）
+        <select name="reasoningLight">
+          <option value="auto">おまかせ</option>
+          <option value="low">少なめ（おすすめ）</option>
+          <option value="none">なし</option>
         </select>
       </label>
       <label>予備のモデル（混んでいるとき自動で切り替え。カンマ区切りで2つまで）
@@ -181,6 +188,6 @@
   </form>
 </dialog>
 
-<script type="module" src="./js/ui.js?v=20345422"></script>
+<script type="module" src="./js/ui.js?v=dc5035bc"></script>
 </body>
 </html>

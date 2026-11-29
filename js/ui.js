@@ -473,7 +473,7 @@ const form = $('settings-form');
 function openSettings() {
   const f = form.elements;
   form.querySelectorAll('input[name=provider]').forEach(r => { r.checked = r.value === settings.provider; });
-  ['model', 'fallbackModels', 'lightModel', 'reasoning', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'speakersPerRound', 'director', 'firstTime', 'nudgeAfter'].forEach(k => { if (f[k]) f[k].value = settings[k] ?? DEFAULT_SETTINGS[k] ?? ''; });
+  ['model', 'fallbackModels', 'lightModel', 'reasoning', 'reasoningLight', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'speakersPerRound', 'director', 'firstTime', 'nudgeAfter'].forEach(k => { if (f[k]) f[k].value = settings[k] ?? DEFAULT_SETTINGS[k] ?? ''; });
   f.showSecrets.checked = !!settings.showSecrets;
   syncSettingsUI();
   $('settings').showModal();
@@ -491,7 +491,7 @@ function syncSettingsUI() {
 form.addEventListener('change', () => {
   const f = form.elements;
   settings.provider = form.querySelector('input[name=provider]:checked')?.value || settings.provider;
-  ['model', 'fallbackModels', 'lightModel', 'reasoning', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'director', 'firstTime', 'nudgeAfter'].forEach(k => { if (f[k]) settings[k] = f[k].value; });
+  ['model', 'fallbackModels', 'lightModel', 'reasoning', 'reasoningLight', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'director', 'firstTime', 'nudgeAfter'].forEach(k => { if (f[k]) settings[k] = f[k].value; });
   settings.speakersPerRound = Math.max(2, Math.min(6, +f.speakersPerRound.value || 4));
   settings.showSecrets = f.showSecrets.checked;
   saveSettings();

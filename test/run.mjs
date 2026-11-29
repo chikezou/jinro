@@ -820,4 +820,17 @@ await test('名乗り出の一覧：報告のたびに増えた結果を重複�
   assert.equal(t.split('レンは人狼ではなかった').length - 1, 1, t);
 });
 
+
+await test('考える量：台詞と軽い用事で別々に効く', async () => {
+  const { AI: AIc } = await import('../js/ai.js');
+  const sent = [];
+  globalThis.fetch = async (url, o) => { sent.push(JSON.parse(o.body)); return new Response(JSON.stringify({ choices: [{ message: { content: '{"target":"ren"}' } }], usage: {} }), { status: 200 }); };
+  globalThis.location = { origin: 'http://x', pathname: '/' };
+  const ai = new AIc({ provider: 'custom', customUrl: 'https://openrouter.ai/api/v1/chat/completions', customKey: 'k', model: 'm', reasoning: 'auto', reasoningLight: 'low' });
+  await ai.raw('speech', [{ role: 'user', content: 'x' }], {});
+  await ai.raw('vote', [{ role: 'user', content: 'x' }], {});
+  assert.equal(sent[0].reasoning, undefined);
+  assert.deepEqual(sent[1].reasoning, { effort: 'low' });
+});
+
 console.log(`\n${passed} passed`);
