@@ -169,9 +169,9 @@ function renderBoard() {
     return row;
   })), el('p', 'note', `プロローグで死亡：${NAME[s.leaver || 'hayakawa']}`)]));
 
-  parts.push(sec('名乗り出', s.claims.length ? [ul(s.claims.map(c => {
-    const res = (c.results || []).map(r => (c.role === 'guard' ? `${NAME[r.target]}を守り切った` : `${NAME[r.target]}${r.wolf ? '＝人狼' : '＝人間'}`)).join('・');
-    return li(`${NAME[c.who]}：${ROLES[c.role]}${res ? '　' + res : ''}`, `${c.day}日目`);
+  parts.push(sec('名乗り出', s.claims.length ? [ul(E.mergedClaims(s).map(c => {
+    const res = c.results.map(r => (c.role === 'guard' ? `${NAME[r.target]}を守り切った` : `${NAME[r.target]}${r.wolf ? '＝人狼' : '＝人間'}`)).join('・');
+    return li(`${NAME[c.who]}：${ROLES[c.role]}${res ? '　' + res : ''}`, `${c.day}日目〜`);
   }))] : [el('p', 'note', 'まだありません')]));
 
   if (s.votes.length) {

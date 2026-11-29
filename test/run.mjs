@@ -804,4 +804,20 @@ await test('通信：モデル名の空白を取り除き、メインが空な�
   await assert.rejects(() => ai.raw('speech', [{ role: 'user', content: 'x' }], {}), /モデルが選ばれていません/);
 });
 
+
+await test('名乗り出の一覧：報告のたびに増えた結果を重複なしでまとめる', async () => {
+  const P = await import('../js/prompts.js');
+  const s = E.newGame(1); s.day = 1;
+  E.recordClaim(s, 'kuroda', { role: 'seer', results: [{ target: 'ren', wolf: false }] });
+  s.day = 2; E.recordClaim(s, 'kuroda', { role: 'seer', results: [{ target: 'ren', wolf: false }, { target: 'aya', wolf: true }] });
+  s.day = 3; E.recordClaim(s, 'kuroda', { role: 'seer', results: [{ target: 'ren', wolf: false }, { target: 'aya', wolf: true }, { target: 'yui', wolf: false }] });
+  const m = E.mergedClaims(s);
+  assert.equal(m.length, 1);
+  assert.deepEqual(m[0].results.map(r => r.target), ['ren', 'aya', 'yui']);
+  assert.equal(m[0].day, 1); assert.equal(m[0].lastDay, 3);
+  const t = P.publicFacts(s);
+  assert.equal(t.split('黒田が「占い師」だと名乗った').length - 1, 1);
+  assert.equal(t.split('レンは人狼ではなかった').length - 1, 1, t);
+});
+
 console.log(`\n${passed} passed`);

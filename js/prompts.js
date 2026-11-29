@@ -6,7 +6,7 @@
 //  - 感想戦：すべて
 
 import { PLAYERS, EXTRAS, NAME, ROLES, RULES, RULE_POINTS, TERMS, THEORY, WOLF_THEORY, byId, publicProfile, addressOf } from './data.js';
-import { idsOf, alive } from './engine.js';
+import { idsOf, alive, mergedClaims } from './engine.js';
 import { HUMAN } from './data.js';
 
 const roleName = r => ROLES[r] || r;
@@ -29,9 +29,9 @@ export function publicFacts(s) {
   lines.push(`プロローグでGMの警告を振り切って館の外へ出た${NAME[s.leaver || 'hayakawa']}は、門の近くで死亡しているのが見つかった（配役の対象外）。`);
   if (s.claims.length) {
     lines.push('公開された名乗り出：');
-    s.claims.forEach(c => {
-      const res = (c.results || []).map(r => claimResult(c.role, r)).join('、');
-      lines.push(`- ${c.day}日目 ${NAME[c.who]}が「${roleName(c.role)}」だと名乗った${res ? '。結果：' + res : ''}`);
+    mergedClaims(s).forEach(c => {
+      const res = c.results.map(r => claimResult(c.role, r)).join('、');
+      lines.push(`- ${c.day}日目 ${NAME[c.who]}が「${roleName(c.role)}」だと名乗った${res ? `。これまでに公表した結果（${c.lastDay}日目まで）：` + res : ''}`);
     });
   }
   // 名乗り出の整理（誰が何を名乗っているか、同じ役職を名乗る人がいるか）

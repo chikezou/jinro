@@ -243,6 +243,22 @@ export function recordClaim(s, who, claim) {
   return entry;
 }
 
+// 名乗り出を「人×役職」ごとにまとめる。結果は相手ごとに最新のものを1つだけ（報告のたびに増えた重複を除く）
+export function mergedClaims(s) {
+  const map = new Map();
+  for (const c of s.claims) {
+    const key = c.who + ':' + c.role;
+    if (!map.has(key)) map.set(key, { who: c.who, role: c.role, day: c.day, lastDay: c.day, results: [] });
+    const m = map.get(key);
+    m.lastDay = c.day;
+    for (const r of c.results || []) {
+      const i = m.results.findIndex(x => x.target === r.target);
+      if (i >= 0) m.results[i] = r; else m.results.push(r);
+    }
+  }
+  return [...map.values()];
+}
+
 // 探偵の指名
 export function nominate(s, target) {
   const day = Math.max(1, s.day);
