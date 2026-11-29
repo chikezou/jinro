@@ -119,7 +119,9 @@ export class AI {
     }
     const ep = this.endpoint();
     if (ep.url.includes('openrouter.ai') && !ep.key) throw new Error('OpenRouter にログインしていません');
-    const body = { model: ep.model, messages, temperature: this.settings.temperature, response_format: { type: 'json_object' } };
+    // 返事の長さの上限。指定しないと OpenRouter はモデルの最大長で費用を見積もり、
+    // 同時に走る呼び出しの分まで残高を押さえてしまう（残高があっても 402 になる）
+    const body = { model: ep.model, messages, temperature: this.settings.temperature, response_format: { type: 'json_object' }, max_tokens: maxTokens(kind) };
     if (ep.url.includes('openrouter.ai')) body.usage = { include: true };
     const fb = String(this.settings.fallbackModels || '').split(/[,\s]+/).filter(m => m && m !== ep.model);
     if (ep.url.includes('openrouter.ai') && fb.length) body.models = [ep.model, ...fb].slice(0, 3); // 混雑時に自動で切り替え
@@ -128,6 +130,12 @@ export class AI {
     // 混雑（429）や一時的な障害は、間を空けて何度か待つ。ただし1日の上限なら待っても無駄なのですぐ止める
     const waits = [5, 12, 25, 45];
     let err = r.ok ? null : await readError(r);
+    // 同時に走っている呼び出しの分で残高が足りないと言われたら、少し待ってやり直す
+    for (let i = 0; i < 3 && r.status === 402 && err.kind === 'inflight'; i++) {
+      await sleep(3000 + i * 3000);
+      r = await this.post(ep, body);
+      err = r.ok ? null : await readError(r);
+    }
     for (let i = 0; i < waits.length && [429, 502, 503, 504].includes(r.status); i++) {
       if (err.kind === 'per_day') break;
       const ra = +r.headers.get('retry-after');
@@ -145,6 +153,7 @@ export class AI {
         : err.kind === 'per_min' ? '。1分あたりの上限（20回）に達しました。1分ほど待ってから押してください'
         : r.status === 429 ? `。${err.provider ? err.provider + ' が' : '提供元が'}混んでいます。少し待つか、設定で別のモデルを選んでください${body.models ? '（予備のモデルも混んでいました）' : ''}`
         : r.status === 401 ? '。もう一度ログインしてください'
+        : r.status === 402 && err.kind === 'inflight' ? '。同時に走っている呼び出しの分で、残高の見積もりが足りなくなりました。少し待ってからもう一度押してください。続くようなら、設定の「1巡で話す人数」を減らすか、クレジットを追加してください'
         : r.status === 402 ? '。残高が足りません。無料モデル（:free）を選ぶか、クレジットを追加してください' : '';
       throw new Error(`AIの呼び出しに失敗しました（${r.status}）${err.message ? '：' + err.message : ''}${hint}`);
     }
@@ -171,7 +180,8 @@ export async function readError(r) {
   const raw = typeof md.raw === 'string' ? md.raw : md.raw ? JSON.stringify(md.raw) : '';
   const message = String(e.message || '').slice(0, 200);
   const all = message + ' ' + raw;
-  const kind = /per-day|per_day|free-models-per-day/i.test(all) ? 'per_day' : /per-min|per_min|free-models-per-min/i.test(all) ? 'per_min' : 'other';
+  const kind = /per-day|per_day|free-models-per-day/i.test(all) ? 'per_day' : /per-min|per_min|free-models-per-min/i.test(all) ? 'per_min'
+    : /in-flight|in flight/i.test(all) ? 'inflight' : 'other';
   return { message: message + (md.provider_name ? `［${md.provider_name}］` : ''), provider: md.provider_name || '', kind };
 }
 
@@ -192,6 +202,11 @@ export async function freeQuota() {
     const q = find(j.data || j);
     return { ...(q || {}), freeTier: j.data && j.data.is_free_tier };
   } catch { return null; }
+}
+
+// 呼び出しの種類ごとの返事の長さの上限（考える系のモデルの思考分も含めて余裕を持たせる）
+export function maxTokens(kind) {
+  return { summary: 4000, greetings: 4000, aftertalk: 3000 }[kind] || 2000;
 }
 
 export function parseJSON(text) {

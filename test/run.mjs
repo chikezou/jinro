@@ -765,4 +765,14 @@ await test('提案への反応：プレイヤーが提案すると、次の巡�
   assert.ok(!plan[2].topic.includes('提案'));
 });
 
+
+await test('通信：返事の長さの上限を必ず付け、同時実行分の 402 を見分ける', async () => {
+  const { maxTokens, readError } = await import('../js/ai.js');
+  ['speech', 'vote', 'night_wolves', 'gm', 'summary', 'greetings', 'aftertalk', 'director'].forEach(k => assert.ok(maxTokens(k) >= 2000 && maxTokens(k) <= 4000, k));
+  const src = (await import('node:fs')).readFileSync(new URL('../js/ai.js', import.meta.url), 'utf8');
+  assert.ok(src.includes('max_tokens: maxTokens(kind)'));
+  const e = await readError(new Response(JSON.stringify({ error: { message: 'This request would exceed your available credits given your current in-flight requests.' } }), { status: 402 }));
+  assert.equal(e.kind, 'inflight');
+});
+
 console.log(`\n${passed} passed`);
