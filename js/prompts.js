@@ -367,6 +367,25 @@ ${publicLog(s)}`;
 
 // ---------- 夜 ----------
 
+// 人狼だけが知っている夜の手がかり（襲撃の結果から分かる狩人の守り先など）
+export function wolfIntel(s) {
+  const out = [];
+  (s.secret.nights || []).filter(n => n.attack).forEach(n => {
+    out.push(n.killed
+      ? `${n.day}日目の夜：${NAME[n.attack]}を襲って成功した。`
+      : `${n.day}日目の夜：${NAME[n.attack]}を襲ったが、狩人に守られて失敗した。→その夜、狩人は${NAME[n.attack]}を守っていた（狩人は同じ人を続けて守ることもできる）。`);
+  });
+  const seers = [...new Set(s.claims.filter(c => c.role === 'seer').map(c => c.who))].filter(x => s.status[x] && s.status[x].state === 'alive');
+  if (seers.length === 1) out.push(`占い師を名乗っているのは${NAME[seers[0]]}だけ。本物の可能性が高く、人間側にとって大事なので、狩人が守っている可能性も高い。`);
+  if (seers.length >= 2) out.push(`占い師を${seers.map(x => NAME[x]).join('と')}の${seers.length}人が名乗っている。片方を襲うと、襲われた方が本物、残った方が偽者だと人間側に分かってしまう（偽者が仲間や狂人なら不利）。`);
+  const mediums = [...new Set(s.claims.filter(c => c.role === 'medium').map(c => c.who))].filter(x => s.status[x] && s.status[x].state === 'alive');
+  if (mediums.length === 1) out.push(`霊媒師を名乗っている${NAME[mediums[0]]}も、狩人に守られている可能性がある。`);
+  const guards = [...new Set(s.claims.filter(c => c.role === 'guard').map(c => c.who))].filter(x => s.status[x] && s.status[x].state === 'alive');
+  guards.forEach(x => out.push(`${NAME[x]}が狩人を名乗っている。本物なら自分は守れないので、襲えば確実に成功し、以後の守りがなくなる。`));
+  out.push('狩人の気持ちになって考える：狩人が今夜守りそうなのは誰か。その人を避けて確実に襲うか、あえて狙うか、狩人らしい人を探して先に襲うかを、良い点と悪い点を比べて決める。');
+  return out;
+}
+
 export function wolfMessages(s, wolves, first) {
   const others = alive(s).filter(x => !wolves.includes(x));
   const ai = wolves.filter(w => w !== HUMAN);
@@ -378,7 +397,10 @@ ${CACHE_MARK}
 これは夜の人狼の相談。生きている人狼は ${wolves.map(w => NAME[w]).join('と')}。狂人が誰かは知らない。
 ${sheets}
 
-${first ? '今夜は初夜なので襲撃はできない。今後の方針だけ相談する。' : `今夜襲う1人を決める。対象：${others.map(x => `${NAME[x]}=${x}`).join('、')}。名乗り出た占い師・霊媒師、鋭い人、守られていそうな人などを考える。`}
+${first ? '今夜は初夜なので襲撃はできない。今後の方針だけ相談する。' : `今夜襲う1人を決める。対象：${others.map(x => `${NAME[x]}=${x}`).join('、')}。
+
+人狼だけが知っている手がかり：
+${wolfIntel(s).map(x => '- ' + x).join('\n')}`}
 返答は JSON だけ：
 {"attack": ${first ? '""' : '"人物id"'}, "talk": "${wolves.includes(HUMAN) ? `${NAME[HUMAN]}さんへの提案（誰を、なぜ襲うか。${NAME[HUMAN]}さんに話しかける口調で。120字まで）` : '2人の相談の要約（誰が何を言ったか。150字まで）'}", "memos": {${ai.map(w => `"${w}": "${NAME[w]}のメモの更新版"`).join(', ')}}}`;
   const user = `【公開情報】
@@ -628,7 +650,10 @@ ${roleSheet(s, id)}
 ${s.memos[id] || '（まだない）'}
 
 今は${meeting ? '初夜。GMから役職を告げられたあと、仲間の人狼' : '夜。仲間の人狼'}の${NAME[HUMAN]}さんと、ほかの人には聞こえないようにひそひそ相談している。
-${meeting ? '今夜は襲撃はない。顔合わせとして、これからの作戦（どちらかが占い師や霊媒師を偽って名乗るか、名乗るなら先か後か、昼はお互いどう振る舞うか、誰を疑う流れにするか）を話す。' : `今夜襲う1人を一緒に決める。候補：${others.map(x => `${NAME[x]}=${x}`).join('、')}。`}
+${meeting ? '今夜は襲撃はない。顔合わせとして、これからの作戦（どちらかが占い師や霊媒師を偽って名乗るか、名乗るなら先か後か、昼はお互いどう振る舞うか、誰を疑う流れにするか）を話す。' : `今夜襲う1人を一緒に決める。候補：${others.map(x => `${NAME[x]}=${x}`).join('、')}。
+
+人狼だけが知っている手がかり：
+${wolfIntel(s).map(x => '- ' + x).join('\n')}`}
 ${NAME[HUMAN]}さんの言うことに耳を傾け、賛成でも反対でも、理由を添えて短く答える。最後に決めるのは${NAME[HUMAN]}さん。
 あなた自身が占い師や霊媒師を偽ると決めたら fake にその役職を、やめると決めたら "none" を書く（${NAME[HUMAN]}さんが偽ると言ったなら、あなたは同じ役職を偽らないのが普通）。
 返答は JSON だけ：{"reply": "${NAME[HUMAN]}さんへのひそひそ声（1〜3文、120字まで。口調は自分の人柄のまま）", ${meeting ? '' : '"attack": "今の時点で襲うのがよいと思う人物id", '}"fake": "seer / medium / none / 空文字（変更なし）", "timing": "first（先に名乗る）/ after（本物の後に対抗）/ 空文字", "memo": "メモの更新版（決めた作戦を必ず書く。200字まで）"}`;

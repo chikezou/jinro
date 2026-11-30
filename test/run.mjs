@@ -933,4 +933,22 @@ await test('通信：キーの利用上限による 402 を見分ける', async 
   assert.equal(e.kind, 'keylimit');
 });
 
+
+await test('人狼の手がかり：襲撃の失敗から狩人の守り先が分かり、占い師の状況と狩人を考える視点が夜の相談に入る', async () => {
+  const P = await import('../js/prompts.js');
+  const s = E.newGame(4); s.day = 2;
+  const wolves = s.ids.filter(x => s.roles[x] === 'wolf');
+  const [a, b] = s.ids.filter(x => s.roles[x] !== 'wolf');
+  s.secret.nights.push({ day: 1, attack: a, guard: a, divine: '', killed: '' });
+  E.recordClaim(s, a, { role: 'seer', results: [] });
+  E.recordClaim(s, b, { role: 'seer', results: [] });
+  const m = P.wolfMessages(s, wolves, false)[0].content;
+  assert.ok(m.includes(`1日目の夜：${NAME[a]}を襲ったが、狩人に守られて失敗した。→その夜、狩人は${NAME[a]}を守っていた`));
+  assert.ok(m.includes('片方を襲うと、襲われた方が本物、残った方が偽者だと人間側に分かってしまう'));
+  assert.ok(m.includes('狩人の気持ちになって考える'));
+  // 人狼以外の指示には入らない
+  const v = s.ids.find(x => s.roles[x] === 'villager');
+  assert.ok(!P.speechMessages(s, v, { topic: 'x' }).map(x => x.content).join('').includes('狩人に守られて失敗した'));
+});
+
 console.log(`\n${passed} passed`);
