@@ -121,6 +121,14 @@ function addressBook(s, id) {
   return idsOf(s).filter(x => x !== id).map(x => `${NAME[x]}→「${addressOf(id, x)}」`).join('、') + '、GM→「GM」';
 }
 
+// このゲームだけの「今回のあなた」（気分・進め方のこだわり・最初に気になった人）
+function flavorText(s, id) {
+  const f = s.flavor && s.flavor[id];
+  if (!f) return '';
+  const sus = f.suspect && s.status[f.suspect] ? `\n- 最初に気になった人：${NAME[f.suspect]}（${f.hook}が引っかかった）` : '';
+  return `\n今回のあなた（このゲームだけの気分と考え。人柄と口調はそのまま。1日目はこれを自分の意見として話してよい。説得されたら変えてよい）：\n- 気分：${f.mood}\n- 進め方のこだわり：${f.idea}${sus}`;
+}
+
 function selfSheet(s, id) {
   const p = byId(id);
   const lv = s.leaver && s.leaver !== 'hayakawa' ? s.leaver : '';
@@ -128,7 +136,7 @@ function selfSheet(s, id) {
   const human = s.human ? `\n${NAME[HUMAN]}さんは今夜初めて会った人。あなたは何も知らない。` : '';
   return `あなたは${p.name}（${p.age}歳・${p.job}）。
 人柄：${p.persona}
-人間関係：${p.relations}（自分から言わない限り、他の人は知らない。今日まで話題にしていないなら、軽々しく明かさない）${lost}${human}
+人間関係：${p.relations}（自分から言わない限り、他の人は知らない。今日まで話題にしていないなら、軽々しく明かさない）${lost}${human}${flavorText(s, id)}
 口調：${p.speech}
 呼び方（必ずこの形）：${addressBook(s, id)}
 外見：${p.look}`;
@@ -185,9 +193,14 @@ export function roleSheet(s, id) {
   if (r === 'seer') {
     const res = k.seer.map(x => `${x.day === 0 ? '初夜' : x.day + '日目の夜'}に${NAME[x.target]}を占った→${yesno(x.wolf)}`);
     L.push('あなたの占い結果（本物）：' + (res.length ? res.join('、') : 'まだない'));
-    if (!s.claims.some(c => c.who === id && c.role === 'seer')) L.push(k.seer.some(x => x.wolf)
-      ? '【大事】あなたは人狼を見つけている。占い師は1日目のうちに名乗り出るのが基本。人狼を見つけたなら、最初の発言で名乗り出て伝える。'
-      : '占い師は1日目のうちに名乗り出るのが基本（結果が生かされ、偽者も出にくくなる）。誰かに名乗り出を求められたら、迷わず名乗り出てよい。');
+    if (!s.claims.some(c => c.who === id && c.role === 'seer')) {
+      const co = (s.secret && s.secret.plan && s.secret.plan.seerCO) || 'asked';
+      L.push(k.seer.some(x => x.wolf)
+        ? '【大事】あなたは人狼を見つけている。人狼を見つけたなら、早く名乗り出て伝える。'
+        : co === 'first' ? 'あなたは、1日目のはじめのうちに自分から名乗り出るつもりでいる（結果が生かされ、偽者も出にくくなる）。'
+        : co === 'asked' ? 'あなたは、誰かが「占い師は名乗り出て」と求めたら名乗り出るつもりでいる。それまでは様子を見て、普通に議論に加わる。'
+        : 'あなたは、今回は少し様子を見て、2日目の朝に名乗り出るつもりでいる（すぐ名乗ると狙われるから）。ただし人狼を見つけたり、誰かが占い師を名乗ったりしたら、すぐ名乗り出る。');
+    }
     L.push('名乗り出る前は結果を口にしない。名乗り出たら、それまでの結果をすべて正直に言う。名乗り出た後は、毎朝新しい結果を必ず報告する（言いそびれない）。人狼だった結果は特に重要なので必ず伝える。');
     L.push(...rivalNote(s, id, 'seer'));
   }
@@ -355,7 +368,7 @@ ${roleSheet(s, id)}
 ${s.memos[id] || '（まだない）'}
 
 今は${s.day}日目の${s.runoff.length ? '決選投票' : '投票'}。追放したい1人に投票する。投票先は：${cands.map(x => `${NAME[x]}=${x}`).join('、')}。
-理由は「なんとなく」ではなく、今日の会話の具体的な発言や態度を根拠にする（本当の理由。人狼なら本音でよい。これは本人しか見ない）。
+理由は「なんとなく」ではなく、根拠を少なくとも1つ挙げる：名乗り出や結果の真偽、発言の中身や変化、かばい方・攻め方のつながり、投票の記録、結果への反応など（本当の理由。人狼なら本音でよい。これは本人しか見ない）。
 返答は JSON だけ：{"target": "人物id", "reason": "本当の理由（80字まで）", "memo": "メモの更新版（200字まで）"}`;
   const user = `【公開情報】
 ${publicFacts(s)}
@@ -511,6 +524,7 @@ export function fullTruth(s) {
   const plan = s.secret && s.secret.plan;
   const wc = (s.secret && s.secret.wolfChat) || [];
   if (wc.length) L.push('人狼どうしの夜の相談：' + wc.slice(-16).map(c => `${c.day === 0 ? '初夜' : c.day + '日目の夜'} ${NAME[c.who]}「${c.text}」`).join(' '));
+  if (s.flavor) L.push('今回の各自の気分とこだわり：' + Object.entries(s.flavor).map(([id, f]) => `${NAME[id]}=${f.mood}・${f.idea}`).join('／'));
   if (plan) L.push(`人狼側の作戦（ゲーム開始時に決まっていた。夜の相談で変わることがある）：占い師を偽る担当=${plan.seerFaker ? NAME[plan.seerFaker] : 'なし'}、霊媒師を偽る担当=${plan.mediumFaker ? NAME[plan.mediumFaker] : 'なし'}（名乗るタイミング：占い師=${plan.seerTiming === 'first' ? '先に名乗る' : '本物の後に対抗'}、霊媒師=${plan.mediumTiming === 'first' ? '先に名乗る' : '本物の後に対抗'}）`);
   s.secret.nights.forEach(n => {
     L.push(`${n.day === 0 ? '初夜' : n.day + '日目の夜'}：襲撃=${n.attack ? NAME[n.attack] : 'なし'}／護衛=${n.guard ? NAME[n.guard] : 'なし'}／占い=${n.divine ? NAME[n.divine] : 'なし'}／死者=${n.killed ? NAME[n.killed] : 'なし'}${n.talk ? '／人狼の相談：' + n.talk : ''}`);

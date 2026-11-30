@@ -2,7 +2,7 @@
 // WorldOS 版 hidden-role-case-board のロジックを移植し、行き詰まらないように
 // 「不正・欠けた票は棄権」「夜の不正な行動は代わりの対象」にしている。
 
-import { PLAYERS, DECK, pointsFor, HUMAN, LEAVERS } from './data.js';
+import { PLAYERS, DECK, pointsFor, HUMAN, LEAVERS, MOODS, IDEAS, HOOKS, OPENERS } from './data.js';
 
 // 探偵モードの参加者（9人の人物）
 export const IDS = PLAYERS.map(p => p.id);
@@ -52,6 +52,11 @@ export function newGame(seed, opt = {}) {
   }
   const roles = deal(rng, ids);
   const plan = fakePlan(rng, ids, roles);
+  // 本物の占い師が名乗るタイミング：first（すぐ）30%／asked（促されてから）40%／late（2日目の朝まで様子を見る）30%
+  const cr = rng(100);
+  plan.seerCO = cr < 30 ? 'first' : cr < 70 ? 'asked' : 'late';
+  const flavor = dealFlavor(rng, ids);
+  const opener = OPENERS[rng(OPENERS.length)];
   const knowledge = {};
   ids.forEach(id => {
     knowledge[id] = { seer: [], medium: [], guard: [] };
@@ -73,6 +78,8 @@ export function newGame(seed, opt = {}) {
     knowledge,        // 本人だけの知識（コードが保存して毎回渡す）
     memos: Object.fromEntries(ids.map(id => [id, ''])),
     secret: { nights: [], voteReasons: [], plan }, // 感想戦まで誰にも見せない
+    flavor, // 人物ごとの「今回の気分・こだわり・最初に気になった人」（本人にだけ渡す）
+    opener, // 1日目の最初の話題
     quietDays: 0,
     talks: 0,
     runoff: [],
@@ -101,6 +108,18 @@ export function fakePlan(rng, ids, roles) {
   const seerTiming = seerFaker && rng(100) < 40 ? 'first' : 'after';
   const mediumTiming = mediumFaker && rng(100) < 20 ? 'first' : 'after';
   return { seerFaker, mediumFaker, seerTiming, mediumTiming };
+}
+
+// AI の人物それぞれに、今回の気分・進め方のこだわり（なるべく重ならない）・最初に気になった人を配る
+export function dealFlavor(rng, ids) {
+  const ai = ids.filter(id => id !== HUMAN);
+  const ideas = shuffle(IDEAS, rng);
+  const out = {};
+  ai.forEach((id, i) => {
+    const others = ids.filter(x => x !== id);
+    out[id] = { mood: MOODS[rng(MOODS.length)], idea: ideas[i % ideas.length], suspect: others[rng(others.length)], hook: HOOKS[rng(HOOKS.length)] };
+  });
+  return out;
 }
 
 export const idsOf = s => s.ids || IDS;

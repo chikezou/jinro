@@ -472,7 +472,7 @@ await test('台詞の検査：占い・霊媒の結果に根拠を求める発�
 });
 
 
-await test('名乗りたがらない占い師は1日目の2巡目までに、霊媒師は結果が出た日の1巡目に名乗り出る', async () => {
+await test('名乗りたがらない占い師もくじのタイミングで、霊媒師は結果が出た日の1巡目に名乗り出る', async () => {
   let medChecked = 0;
   for (let seed = 1; seed <= 60; seed++) {
     const base = makeDummy(seed);
@@ -486,9 +486,10 @@ await test('名乗りたがらない占い師は1日目の2巡目までに、霊
     const med = s.ids.find(x => s.roles[x] === 'medium');
     await g.night0(); await g.morning(); await g.talk();
     const wolfFirst = s.knowledge[seer].seer.some(x => x.wolf);
-    if (wolfFirst) assert.ok(s.claims.some(c => c.who === seer), `seed ${seed}: 人狼を見つけた占い師が1巡目で名乗らない`);
-    await g.talk();
-    assert.ok(s.claims.some(c => c.who === seer && c.role === 'seer'), `seed ${seed}: 占い師が1日目の2巡目までに名乗らない`);
+    const co = s.secret.plan.seerCO;
+    if (wolfFirst || co === 'first') assert.ok(s.claims.some(c => c.who === seer), `seed ${seed}: 占い師が1巡目で名乗らない（${co}）`);
+    await g.talk(); await g.talk();
+    if (co !== 'late' || wolfFirst) assert.ok(s.claims.some(c => c.who === seer && c.role === 'seer'), `seed ${seed}: 占い師が1日目の3巡目までに名乗らない（${co}）`);
     await g.vote(); if (s.phase === 'revote') await g.vote();
     if (s.phase !== 'night') continue;
     await g.night(); await g.morning();
@@ -648,7 +649,7 @@ await test('先に名乗る作戦：偽者が本物より先に名乗り、本�
     const fc = s.claims.find(c => c.who === f && c.role === 'seer');
     assert.ok(fc, `seed ${seed}: 先に名乗る担当が1巡目で名乗らない`);
     const rc0 = s.claims.find(c => c.who === real);
-    const realHasWolf = s.knowledge[real].seer.some(x => x.wolf); // 初夜に人狼を見つけた本物は1巡目の頭で名乗る
+    const realHasWolf = s.knowledge[real].seer.some(x => x.wolf) || s.secret.plan.seerCO === 'first'; // 本物も1巡目で名乗る場合は除く
     if (realHasWolf || !rc0 || s.claims.indexOf(rc0) > s.claims.indexOf(fc)) beforeReal++;
     await g.talk();
     assert.ok(s.claims.some(c => c.who === real && c.role === 'seer'), `seed ${seed}: 本物が対抗しない`);
@@ -949,6 +950,59 @@ await test('人狼の手がかり：襲撃の失敗から狩人の守り先が�
   // 人狼以外の指示には入らない
   const v = s.ids.find(x => s.roles[x] === 'villager');
   assert.ok(!P.speechMessages(s, v, { topic: 'x' }).map(x => x.content).join('').includes('狩人に守られて失敗した'));
+});
+
+
+await test('ばらつき：気分・こだわり・最初に気になった人・最初の話題・占い師のタイミングがゲームごとに変わり、本人にだけ渡る', async () => {
+  const P = await import('../js/prompts.js');
+  const { THEORY, BANNED } = await import('../js/data.js');
+  const co = {}, openers = new Set(), ideasPerGame = [];
+  for (let seed = 1; seed <= 300; seed++) {
+    const s = E.newGame(seed, seed % 2 ? { mode: 'player', name: 'ケン' } : {});
+    co[s.secret.plan.seerCO] = (co[s.secret.plan.seerCO] || 0) + 1;
+    openers.add(s.opener);
+    const ai = s.ids.filter(x => x !== HUMAN);
+    ai.forEach(id => { const f = s.flavor[id]; assert.ok(f.mood && f.idea && f.hook && f.suspect !== id && s.ids.includes(f.suspect)); });
+    ideasPerGame.push(new Set(ai.map(id => s.flavor[id].idea)).size);
+    assert.ok(!s.flavor[HUMAN]);
+  }
+  console.log('      占い師のタイミング', co, ' 最初の話題', openers.size, '種類');
+  assert.ok(co.first > 60 && co.asked > 90 && co.late > 60);
+  assert.ok(openers.size >= 5);
+  assert.ok(Math.min(...ideasPerGame) >= 8, 'こだわりが重なりすぎ');
+  // 本人の指示にだけ入る
+  const s = E.newGame(7); s.day = 1;
+  const [a, b] = s.ids;
+  const ma = P.speechMessages(s, a, { topic: 'x' })[0].content;
+  assert.ok(ma.includes(`進め方のこだわり：${s.flavor[a].idea}`));
+  assert.ok(!ma.includes(`進め方のこだわり：${s.flavor[b].idea}`) || s.flavor[a].idea === s.flavor[b].idea);
+  BANNED.forEach(w => assert.ok(!THEORY.includes(w), w));
+});
+
+await test('占い師のタイミング「促されてから」：誰かが名乗り出を求めた巡のあとで名乗る', async () => {
+  let checked = 0;
+  for (let seed = 1; seed <= 200 && checked < 15; seed++) {
+    const s0 = E.newGame(seed, { mode: 'player', name: 'ケン' });
+    const seer = s0.ids.find(x => s0.roles[x] === 'seer');
+    if (s0.secret.plan.seerCO !== 'asked' || seer === HUMAN) continue;
+    const base = makeDummy(seed);
+    const shy = async meta => (meta.kind === 'speech' && meta.role === 'seer' && !(meta.claimed || []).length) ? { speech: '様子を見ます。', claim: null, memo: '' } : base(meta);
+    const ai = new AI({ provider: 'dummy' }, { dummy: shy });
+    const g = new Game(ai, { storage: null, rng: E.makeRng(seed) });
+    g.start(seed, { mode: 'player', name: 'ケン' });
+    const s = g.s;
+    if (s.knowledge[seer] && (await (async () => { await g.night0(); if (s.await) g.submitNight(E.alive(s).find(x => x !== HUMAN)); return s.knowledge[seer].seer.some(x => x.wolf); })())) continue;
+    await g.morning();
+    if (s.claims.some(c => c.role === 'seer')) continue;
+    await g.talk();
+    if (s.claims.some(c => c.role === 'seer')) continue; // 偽者が先に出た場合など
+    assert.ok(!s.claims.some(c => c.who === seer), '促される前に名乗った');
+    g.say('占い師の人は名乗り出てくれませんか？');
+    await g.talk();
+    assert.ok(s.claims.some(c => c.who === seer && c.role === 'seer'), `seed ${seed}: 促されても名乗らない`);
+    checked++;
+  }
+  assert.ok(checked >= 5, `${checked}`);
 });
 
 console.log(`\n${passed} passed`);

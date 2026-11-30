@@ -169,7 +169,13 @@ export class Game {
     al.filter(id => !counters.some(c => c.id === id) && !s.claims.some(c => c.who === id && c.role === s.roles[id])).forEach(id => {
       const r = s.roles[id];
       const k = s.knowledge[id];
-      const seerDue = r === 'seer' && s.day >= 1 && (s.talks >= 2 || s.day >= 2 || k.seer.some(x => x.wolf));
+      // 本物の占い師が名乗るタイミング（ゲームごとのくじ）。人狼を見つけていれば早く
+      const co = (s.secret && s.secret.plan && s.secret.plan.seerCO) || 'asked';
+      const asked = s.log.some(e => e.day === s.day && e.type === 'speech' && e.who !== id && /占い師/.test(e.text) && /(名乗|出て|教えて|明かして|手を挙げ)/.test(e.text));
+      const seerDue = r === 'seer' && s.day >= 1 && (k.seer.some(x => x.wolf)
+        || (co === 'first' && s.talks >= 1)
+        || (co === 'asked' && (asked || s.talks >= 3 || s.day >= 2))
+        || (co === 'late' && s.day >= 2));
       const medDue = r === 'medium' && k.medium.length > 0;
       if (seerDue || medDue) counters.push({ id, counter: true, due: true, topic: `${ROLES[r]}として名乗り出て、これまでの結果をすべて伝える。議論を前に進めるため、今が名乗る時` });
     });
@@ -225,7 +231,7 @@ export class Game {
     const killed = E.idsOf(s).find(id => s.status[id].state === 'killed' && s.status[id].day === s.day);
     const exiledY = E.idsOf(s).find(id => s.status[id].state === 'exiled' && s.status[id].day === s.day - 1);
     const topics = [];
-    if (s.talks === 1 && s.day === 1) topics.push('最初の一言。気になった人の具体的な言動を一つ挙げ、どう進めたいか提案する');
+    if (s.talks === 1 && s.day === 1) topics.push(s.opener || '最初の一言。気になった人の具体的な言動を一つ挙げ、どう進めたいか提案する', '最初の一言。今回の自分の考え（進め方のこだわりや、最初に気になった人）を言う');
     if (s.talks === 1 && killed) topics.push(`${NAME[killed]}が襲われたことについて、なぜ狙われたと思うかを話す`);
     if (s.talks === 1 && exiledY) topics.push(`昨日${NAME[exiledY]}を追放した判断を振り返る`);
     const narrowing = this.talkProgress() >= 0.75 ? '今日の投票先の候補を絞る。自分が今日投票したい人を一人はっきり挙げ、理由を言う' : '';
