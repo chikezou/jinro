@@ -124,3 +124,9 @@ label { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
 .dicebox { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; width: 100%; margin: 4px 0; }
 .dicepick { display: inline-flex; align-items: center; gap: 3px; font-size: 14px; }
+
+.guess { display: inline-flex; gap: 3px; flex: none; }
+.gsel { font-size: 12px; padding: 1px 2px; width: 4.6em; color: var(--mut); background: transparent; border: 1px solid var(--line); border-radius: 4px; }
+.gsel.on { color: inherit; font-weight: 600; }
+.gsel.w { border-color: var(--bad); }
+.gsel.h { border-color: var(--ok); }

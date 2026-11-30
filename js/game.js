@@ -787,6 +787,14 @@ export class Game {
   }
 
   // ダミー応答のための情報（実際の AI には渡らない）
+  // プレイヤーのメモ（役職の見立て）。AI には渡さない
+  setGuess(id, col, value) {
+    const g = (this.s.guesses = this.s.guesses || {});
+    const row = (g[id] = g[id] || ['', '']);
+    row[col] = value || '';
+    this.save();
+  }
+
   dummyMeta(id, opt) {
     const s = this.s;
     return {

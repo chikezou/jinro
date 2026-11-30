@@ -147,6 +147,27 @@ function li(left, right, leftCls, rightCls) {
 }
 function ul(items) { const u = el('ul'); items.forEach(i => u.appendChild(i)); return u; }
 
+// 参加者ごとの役職の見立て（2列）。自分だけのメモで、AI には渡らない
+const GUESS = ['人間', '村人', '占い', '霊媒', '狩人', '人狼', '狂人'];
+function guessCells(s, id) {
+  const wrap = el('span', 'guess');
+  if (game.isPlayer && id === HUMAN) { wrap.appendChild(el('span', 'tag', ROLES[s.roles[HUMAN]])); return wrap; }
+  const cur = (s.guesses && s.guesses[id]) || ['', ''];
+  [0, 1].forEach(col => {
+    const sel = el('select', 'gsel');
+    sel.title = col ? '見立て（もう一つ）' : '見立て';
+    ['', ...GUESS].forEach(v => { const o = el('option', '', v || '—'); o.value = v; if (v === cur[col]) o.selected = true; sel.appendChild(o); });
+    if (cur[col]) sel.classList.add('on', /人狼|狂人/.test(cur[col]) ? 'w' : 'h');
+    sel.onchange = () => {
+      game.setGuess(id, col, sel.value);
+      sel.classList.remove('on', 'w', 'h');
+      if (sel.value) sel.classList.add('on', /人狼|狂人/.test(sel.value) ? 'w' : 'h');
+    };
+    wrap.appendChild(sel);
+  });
+  return wrap;
+}
+
 function renderBoard() {
   const b = $('board');
   const s = game.s;
@@ -174,6 +195,7 @@ function renderBoard() {
     const tag = st.state === 'alive' ? '生存' : st.state === 'exiled' ? `${st.day}日目 追放` : `${st.day}日目 死亡`;
     const row = li(NAME[id] + (id === HUMAN ? '（あなた）' : ''), tag, st.state === 'alive' ? '' : 'dead', st.state === 'alive' ? '' : 'bad');
     row.prepend(avImg(id, 'normal', 'av mini' + (st.state === 'alive' ? '' : ' gone')));
+    row.insertBefore(guessCells(s, id), row.lastChild);
     return row;
   })), el('p', 'note', `プロローグで死亡：${NAME[s.leaver || 'hayakawa']}`)]));
 

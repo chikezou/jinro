@@ -1074,4 +1074,16 @@ await test('サイコロ：ダミーでAIもプレイヤーも使える', async 
   assert.equal(later, 0);
 });
 
+await test('見立てのメモは保存され、AI には渡らない', async () => {
+  const P = await import('../js/prompts.js');
+  const { g } = await playHuman(3);
+  const t = g.s.ids.find(x => x !== HUMAN);
+  g.setGuess(t, 0, '狂人'); g.setGuess(t, 1, '人狼');
+  assert.deepEqual(g.s.guesses[t], ['狂人', '人狼']);
+  g.s.phase = 'day';
+  const other = g.s.ids.find(x => x !== HUMAN && x !== t);
+  const all = [...P.speechMessages(g.s, other, { topic: 'x' }), ...P.voteMessages(g.s, other)].map(m => typeof m.content === 'string' ? m.content : JSON.stringify(m.content)).join('');
+  assert.ok(!all.includes('guesses'));
+});
+
 console.log(`\n${passed} passed`);
