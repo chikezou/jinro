@@ -53,6 +53,7 @@ export function morningLines(day, killed, first) {
   if (first) return [
     n('朝。広間に全員が集まった。誰一人欠けていない。'),
     g('皆様、おはようございます。初夜は人狼も動かぬ決まりでございます。本日から、話し合いと投票を始めていただきます。'),
+    g('ひとつ、本日だけの決まりを申し上げます。まだ手がかりの少ない一日目ですので、投票の紙には「サイコロ」と書くこともできます。名乗り出ておらず、占いの結果にも名前の出ていない方の中から、三人以上を選んでお書きくだされば、わたくしがその中からサイコロでお一人を決めます。誰を候補に入れたかは、わたくししか知りません。'),
   ];
   if (killed) return [
     n(`朝。広間に集まった顔ぶれの中に、${NAME[killed]}の姿がない。`),
@@ -64,7 +65,8 @@ export function morningLines(day, killed, first) {
   ];
 }
 
-export function voteCall() {
+export function voteCall(day) {
+  if (day === 1) return [g('では、投票に移りましょう。皆様、同時にお一人の名前をお書きください。本日に限り、「サイコロ」と書いても構いません。')];
   return [g('では、投票に移りましょう。皆様、同時にお一人の名前をお書きください。')];
 }
 
@@ -79,7 +81,7 @@ export function voteNudge(i) { return g(VOTE_NUDGES[i % VOTE_NUDGES.length]); }
 export function ballotLines(result) {
   const L = [];
   L.push(n('全員が同時に紙に名前を書き、GMがそれを一枚ずつ開いていく。'));
-  const read = result.ballots.map(b => `${NAME[b.voter]}様 → ${b.target ? NAME[b.target] + '様' : '白紙（棄権）'}`).join('、');
+  const read = result.ballots.map(b => `${NAME[b.voter]}様 → ${b.target ? NAME[b.target] + '様' + (b.dice ? `（サイコロ・${b.dice}人から）` : '') : '白紙（棄権）'}`).join('、');
   L.push(g(`読み上げます。${read}。`));
   const counts = Object.entries(result.tally).sort((a, b) => b[1] - a[1]).map(([id, c]) => `${NAME[id]}様${c}票`).join('、');
   L.push(g(`得票は、${counts || 'なし'}。`));

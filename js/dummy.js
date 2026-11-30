@@ -90,6 +90,11 @@ export function makeDummy(seed = 7, { errorRate = 0.15 } = {}) {
       if (meta.role === 'wolf') c = cands.filter(x => meta.roles[x] !== 'wolf');
       if (!c.length) c = cands;
       if (attempt === 0 && chance(errorRate / 3)) return { target: 'nobody', reason: '' }; // 不正票（棄権扱いの試験）
+      if (meta.gray && meta.gray.length && chance(0.35)) {
+        let g = meta.gray;
+        if (meta.role === 'wolf') { const h = g.filter(x => meta.roles[x] !== 'wolf'); if (h.length >= 3) g = h; }
+        return { target: 'dice', dice: g, reason: 'まだ材料が少ないので、サイコロにした。', memo: 'サイコロにした。' };
+      }
       const t = pick(c);
       return { target: t, reason: `${NAME[t]}の今日の発言に矛盾があったから。`, memo: `${NAME[t]}に投票した。` };
     }

@@ -6,7 +6,7 @@
 //  - 感想戦：すべて
 
 import { PLAYERS, EXTRAS, NAME, ROLES, RULES, RULE_POINTS, TERMS, THEORY, WOLF_THEORY, byId, publicProfile, addressOf } from './data.js';
-import { idsOf, alive, mergedClaims } from './engine.js';
+import { idsOf, alive, mergedClaims, diceDay, grayOf } from './engine.js';
 import { HUMAN } from './data.js';
 
 const roleName = r => ROLES[r] || r;
@@ -53,7 +53,7 @@ export function publicFacts(s) {
     [1, 2].forEach(round => {
       const vs = s.votes.filter(v => v.day === d && v.round === round);
       if (!vs.length) return;
-      lines.push(`${d}日目の${round === 2 ? '決選投票' : '投票'}：` + vs.map(v => `${NAME[v.voter]}→${v.target ? NAME[v.target] : '棄権'}`).join('、'));
+      lines.push(`${d}日目の${round === 2 ? '決選投票' : '投票'}：` + vs.map(v => `${NAME[v.voter]}→${v.target ? NAME[v.target] + (v.dice ? `（サイコロ・${v.dice}人から）` : '') : '棄権'}`).join('、'));
     });
   });
   return lines.join('\n');
@@ -361,6 +361,13 @@ ${modeText}`;
   return [{ role: 'system', content: system }, { role: 'user', content: user }];
 }
 
+function diceNote(s, id) {
+  const gray = grayOf(s, id);
+  return `今日（1日目）に限り、target を "dice"（サイコロ）にできる。次の人の中から3人以上を "dice" に入れると、その中からGMがランダムに1人を選んで投票される（誰に当たるかは選べない）：${gray.map(x => `${NAME[x]}=${x}`).join('、')}。
+誰を候補に入れたかは皆には伝わらず、「サイコロで〇〇に当たった（何人から）」だけが公開される。疑う相手がはっきりしていればその人に入れ、決めかねるならサイコロもよい（どちらを選ぶかは人柄と状況しだい）。候補から外したい人（信用している人、${s.roles[id] === 'wolf' ? '人狼なら仲間など' : '外したい理由のある人'}）は外してよい。サイコロにした理由も reason に書く。
+`;
+}
+
 export function voteMessages(s, id) {
   const cands = (s.runoff.length ? s.runoff : alive(s)).filter(x => x !== id);
   const system = `${common(s)}
@@ -375,7 +382,7 @@ ${s.memos[id] || '（まだない）'}
 
 今は${s.day}日目の${s.runoff.length ? '決選投票' : '投票'}。追放したい1人に投票する。投票先は：${cands.map(x => `${NAME[x]}=${x}`).join('、')}。
 理由は「なんとなく」ではなく、根拠を少なくとも1つ挙げる：名乗り出や結果の真偽、発言の中身や変化、かばい方・攻め方のつながり、投票の記録、結果への反応など（本当の理由。人狼なら本音でよい。これは本人しか見ない）。
-返答は JSON だけ：{"target": "人物id", "reason": "本当の理由（80字まで）", "memo": "メモの更新版（200字まで）"}`;
+${diceDay(s) ? diceNote(s, id) : ''}返答は JSON だけ：{"target": "人物id"${diceDay(s) ? '（サイコロなら "dice"）, "dice": ["サイコロの候補id（3人以上。サイコロのときだけ）"]' : ''}, "reason": "本当の理由（80字まで）", "memo": "メモの更新版（200字まで）"}`;
   const user = `【公開情報】
 ${publicFacts(s)}
 

@@ -185,7 +185,7 @@ function renderBoard() {
   if (s.votes.length) {
     const ld = s.votes[s.votes.length - 1];
     const vs = s.votes.filter(v => v.day === ld.day && v.round === ld.round);
-    parts.push(sec(`直近の投票（${ld.day}日目${ld.round === 2 ? '・決選' : ''}）`, [ul(vs.map(v => li(`${NAME[v.voter]} → ${v.target ? NAME[v.target] : '棄権'}`, null)))]));
+    parts.push(sec(`直近の投票（${ld.day}日目${ld.round === 2 ? '・決選' : ''}）`, [ul(vs.map(v => li(`${NAME[v.voter]} → ${v.target ? NAME[v.target] + (v.dice ? `（サイコロ・${v.dice}人から）` : '') : '棄権'}`, null)))]));
   }
 
   if (!game.isPlayer) parts.push(nominationSection(s));
@@ -347,13 +347,41 @@ function selectOf(ids, { none, pre } = {}) {
 
 function humanVote(s) {
   const sel = selectOf(s.await.candidates, { none: '棄権する' });
+  const gray = s.await.dice;
+  const need = gray ? Math.min(3, gray.length) : 0;
+  const box = el('span', 'dicebox');
+  const checks = [];
+  if (gray) {
+    const o = el('option', '', '🎲 サイコロ'); o.value = '__dice'; sel.appendChild(o);
+    gray.forEach(id => {
+      const lab = el('label', 'dicepick');
+      const c = el('input'); c.type = 'checkbox'; c.checked = true; c.value = id;
+      lab.append(c, document.createTextNode(NAME[id]));
+      checks.push(c); box.appendChild(lab);
+    });
+    box.appendChild(el('span', 'note', `候補を${need}人以上残してください。誰を外したかは誰にも伝わりません。`));
+    box.style.display = 'none';
+  }
   const b = el('button', '', s.runoff.length ? '決選投票に入れる' : '投票する');
   b.type = 'button'; b.disabled = game.busy;
+  const refresh = () => {
+    const d = sel.value === '__dice';
+    box.style.display = d ? '' : 'none';
+    b.disabled = game.busy || (d && checks.filter(c => c.checked).length < need);
+  };
+  if (gray) { sel.onchange = refresh; checks.forEach(c => { c.onchange = refresh; }); }
   b.onclick = async () => {
+    if (sel.value === '__dice') {
+      const picks = checks.filter(c => c.checked).map(c => c.value);
+      if (picks.length < need) return;
+      if (await confirmBox(`${picks.map(x => NAME[x]).join('・')}の${picks.length}人からサイコロで決めますか？`)) game.vote({ dice: picks });
+      return;
+    }
     const t = sel.value || null;
     if (await confirmBox(t ? `${NAME[t]}に投票しますか？` : '棄権しますか？')) game.vote(t);
   };
-  return [el('span', 'note', '追放したい人を1人選んでください（他の人の票は見えません）。'), sel, b];
+  const note = gray ? '追放したい人を1人選ぶか、今日だけは「サイコロ」も選べます（他の人の票は見えません）。' : '追放したい人を1人選んでください（他の人の票は見えません）。';
+  return [el('span', 'note', note), sel, box, b];
 }
 
 function humanNight(s) {

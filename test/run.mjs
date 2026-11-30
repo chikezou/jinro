@@ -246,7 +246,7 @@ async function playHuman(seed, { leaver } = {}) {
     const s = g.s;
     trace.push(a.join('/') + '@' + s.phase);
     if (a.includes('aftertalk')) break;
-    if (a[0] === 'human_vote') await g.vote(r(10) === 0 ? null : s.await.candidates[r(s.await.candidates.length)]);
+    if (a[0] === 'human_vote') await g.vote(s.await.dice && r(3) === 0 ? { dice: s.await.dice.slice(0, 3) } : r(10) === 0 ? null : s.await.candidates[r(s.await.candidates.length)]);
     else if (a[0] === 'human_night') {
       const al = E.alive(s).filter(x => x !== HUMAN);
       g.submitNight(r(8) === 0 ? 'nobody' : s.await.suggestion || al[r(al.length)]);
@@ -1025,6 +1025,53 @@ await test('繰り返し：同じ人が前に言ったこととほとんど同�
   // 視点の結論に「もう伝えてある」の印が付く
   const m = P.speechMessages(s, v, { topic: 'x' })[0].content;
   assert.ok(m.includes('皆にはもう伝えてある。繰り返さず'));
+});
+
+await test('サイコロ：1日目だけ、グレーから3人以上、候補は公開されない', async () => {
+  const P = await import('../js/prompts.js');
+  const S = await import('../js/script.js');
+  const s = E.newGame(5);
+  s.day = 1; s.phase = 'vote';
+  const ids = s.ids;
+  const [a, b, c] = ids;
+  E.recordClaim(s, a, { role: 'seer', results: [{ target: b, wolf: false }] });
+  const gray = E.grayOf(s, c);
+  assert.ok(!gray.includes(a) && !gray.includes(b) && !gray.includes(c) && gray.length === 6);
+  // 3人に絞れる。2人だとグレー全体から
+  for (let i = 0; i < 30; i++) {
+    const r = E.rollDice(s, c, gray.slice(0, 3), E.makeRng(i));
+    assert.ok(gray.slice(0, 3).includes(r.target) && r.dice === 3);
+  }
+  assert.equal(E.rollDice(s, c, gray.slice(0, 2), E.makeRng(1)).dice, 6);
+  assert.equal(E.rollDice(s, c, [a, b, ...gray.slice(0, 1)], E.makeRng(1)).dice, 6);
+  // 公開されるのは当たった人と人数だけ
+  const ballots = s.ids.map(v => v === c ? { voter: v, ...E.rollDice(s, c, gray.slice(0, 3), E.makeRng(2)), reason: 'x' } : { voter: v, target: v === a ? b : a, reason: 'y' });
+  const res = E.applyVote(s, ballots);
+  const mine = s.votes.find(v => v.voter === c);
+  assert.equal(mine.dice, 3);
+  const line = S.ballotLines(res).map(x => x.text).join('');
+  assert.ok(line.includes('（サイコロ・3人から）'));
+  assert.ok(P.publicFacts(s).includes('（サイコロ・3人から）'));
+  // 案内は1日目の投票だけ
+  const s2 = E.newGame(5); s2.day = 1;
+  assert.ok(P.voteMessages(s2, s2.ids[0])[0].content.includes('"dice"'));
+  s2.day = 2;
+  assert.ok(!P.voteMessages(s2, s2.ids[0])[0].content.includes('"dice"'));
+  assert.ok(S.morningLines(1, null, true).some(x => x.text.includes('サイコロ')));
+});
+
+await test('サイコロ：ダミーでAIもプレイヤーも使える', async () => {
+  let used = 0, human = 0, later = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const { g } = await playHuman(seed);
+    const v = g.s.votes;
+    used += v.filter(x => x.day === 1 && x.dice && x.voter !== HUMAN).length;
+    human += v.filter(x => x.day === 1 && x.dice && x.voter === HUMAN).length;
+    later += v.filter(x => (x.day > 1 || x.round === 2) && x.dice).length;
+  }
+  assert.ok(used > 0, 'AIがサイコロを使っていない');
+  assert.ok(human > 0, 'プレイヤーのサイコロ票がない');
+  assert.equal(later, 0);
 });
 
 console.log(`\n${passed} passed`);

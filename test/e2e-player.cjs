@@ -28,12 +28,21 @@ const OUT = process.env.SHOTS || '/tmp/shots';
     s.ids.forEach(id => { delete s.knowledge[id].partners; if (s.roles[id] === 'wolf') s.knowledge[id].partners = s.ids.filter(x => x !== id && s.roles[x] === 'wolf'); });
   }, process.env.ROLE);
   await p.screenshot({ path: OUT + '/p1-prologue.png' });
-  let spoke = false, claimed = false, voted = 0, nights = 0;
+  let spoke = false, claimed = false, voted = 0, nights = 0, dice = false;
   for (let i = 0; i < 150; i++) {
     const a = await p.evaluate(() => window.__game.actions());
     const s = await p.evaluate(() => ({ t: window.__game.s.talks, ph: window.__game.s.phase, can: window.__game.canSpeak(), role: window.__game.s.roles.you, day: window.__game.s.day }));
     if (a.includes('aftertalk')) break;
     if (process.env.TRACE) console.log(i, a.join(','), JSON.stringify(s));
+    if (a[0] === 'human_vote' && voted === 0 && await p.locator('#controls option[value="__dice"]').count()) {
+      await p.locator('#controls select').selectOption('__dice');
+      const boxes = p.locator('#controls .dicepick input');
+      const n = await boxes.count();
+      for (let i = 0; i < n - 2; i++) await boxes.nth(i).uncheck();
+      if (!(await p.getByRole('button', { name: '投票する' }).isDisabled())) throw new Error('2人でも押せる');
+      await boxes.nth(0).check();
+      await p.getByRole('button', { name: '投票する' }).click(); await confirm(); voted++; dice = true; continue;
+    }
     if (a[0] === 'human_vote') { await p.locator('#controls select').selectOption({ index: 1 }); await p.getByRole('button', { name: /投票する|決選投票に入れる/ }).click(); await confirm(); voted++; continue; }
     if (a[0] === 'human_night') {
       nights++;
@@ -66,6 +75,6 @@ const OUT = process.env.SHOTS || '/tmp/shots';
   await idle();
   await p.screenshot({ path: OUT + '/p4-end.png' });
   const res = await p.evaluate(() => ({ revealed: window.__game.s.revealed, mine: window.__game.s.log.filter(e => e.who === 'you').length, leaver: window.__game.s.leaver }));
-  console.log('結果', res, '投票', voted, '夜', nights, '名乗り', claimed, 'エラー', errs);
+  console.log('サイコロ', dice, '結果', res, '投票', voted, '夜', nights, '名乗り', claimed, 'エラー', errs);
   await b.close();
 })();

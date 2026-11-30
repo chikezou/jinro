@@ -483,19 +483,25 @@ export class Game {
     return this.run(async () => {
       const s = this.s;
       const tag = `${s.day}日目・${s.phase === 'revote' ? '決選投票' : '投票'}`;
-      if (s.phase === 'day') { s.phase = 'vote'; this.header(`${s.day}日目・投票`); this.push(S.voteCall(), tag); }
+      if (s.phase === 'day') { s.phase = 'vote'; this.header(`${s.day}日目・投票`); this.push(S.voteCall(s.day), tag); }
       if (this.humanAlive() && humanTarget === undefined) {
-        s.await = { kind: 'vote', candidates: (s.runoff.length ? s.runoff : E.alive(s)).filter(x => x !== HUMAN) };
+        s.await = { kind: 'vote', candidates: (s.runoff.length ? s.runoff : E.alive(s)).filter(x => x !== HUMAN), dice: E.diceDay(s) ? E.grayOf(s, HUMAN) : null };
         return;
       }
       s.await = null;
+      const dice = E.diceDay(s);
       const voters = E.alive(s).filter(id => id !== HUMAN);
       const ballots = await pool(voters, this.concurrency(), async id => {
-        const obj = await this.ai.json('vote', P.voteMessages(s, id), this.dummyMeta(id, { mode: 'vote' }));
+        const obj = await this.ai.json('vote', P.voteMessages(s, id), this.dummyMeta(id, { mode: 'vote', gray: dice ? E.grayOf(s, id) : null }));
         if (obj && typeof obj.memo === 'string') s.memos[id] = obj.memo.slice(0, 400);
-        return { voter: id, target: obj && obj.target, reason: obj && String(obj.reason || '').slice(0, 200) };
+        const reason = obj && String(obj.reason || '').slice(0, 200);
+        if (dice && obj && obj.target === 'dice') return { voter: id, ...E.rollDice(s, id, obj.dice, this.rng), reason };
+        return { voter: id, target: obj && obj.target, reason };
       });
-      if (this.humanAlive()) ballots.push({ voter: HUMAN, target: humanTarget || null, reason: '（プレイヤーの票）' });
+      if (this.humanAlive()) {
+        const h = humanTarget && typeof humanTarget === 'object' && dice ? E.rollDice(s, HUMAN, humanTarget.dice, this.rng) : { target: typeof humanTarget === 'string' ? humanTarget : null };
+        ballots.push({ voter: HUMAN, ...h, reason: '（プレイヤーの票）' });
+      }
       const r = E.applyVote(s, ballots);
       this.push(S.ballotLines(r), tag);
       if (r.kind === 'exile' && r.target === HUMAN) {
@@ -784,7 +790,7 @@ export class Game {
   dummyMeta(id, opt) {
     const s = this.s;
     return {
-      id, mode: opt.mode, topic: opt.topic, role: s.roles[id], day: s.day, alive: E.alive(s), runoff: s.runoff,
+      id, mode: opt.mode, topic: opt.topic, gray: opt.gray, role: s.roles[id], day: s.day, alive: E.alive(s), runoff: s.runoff,
       knowledge: s.knowledge[id], claimed: s.claims.filter(c => c.who === id).map(c => c.role),
       unreported: this.unreported(id), candidates: opt.candidates, roles: s.roles,
       published: s.claims.filter(c => c.who === id).flatMap(c => c.results || []),

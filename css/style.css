@@ -121,3 +121,6 @@ label { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .msg.wolf .bub { background: #2a1617; border-color: #6a2a2e; }
 .msg.wolf .nm { color: #e08a8a; }
 #controls input.whisper { flex: 1; min-width: 220px; }
+
+.dicebox { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; width: 100%; margin: 4px 0; }
+.dicepick { display: inline-flex; align-items: center; gap: 3px; font-size: 14px; }

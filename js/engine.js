@@ -135,6 +135,25 @@ export function winnerOf(s) {
   return 'none';
 }
 
+// ---------- サイコロ（1日目の投票だけ） ----------
+// グレー（名乗り出ておらず、占い師を名乗る人の結果にも出ていない人）からランダムに1人へ投票する。
+// 候補は本人が3人以上に絞れる（誰を外したかは本人しか知らない）。
+export const DICE_MIN = 3;
+export function diceDay(s) { return s.day === 1 && !s.runoff.length; }
+export function grayOf(s, voter) {
+  const al = alive(s).filter(x => x !== voter);
+  const claimed = new Set(s.claims.map(c => c.who));
+  const judged = new Set(s.claims.filter(c => c.role === 'seer').flatMap(c => (c.results || []).map(r => r.target)));
+  const g = al.filter(x => !claimed.has(x) && !judged.has(x));
+  return g.length ? g : al;
+}
+export function rollDice(s, voter, picks, rng = makeRng()) {
+  const gray = grayOf(s, voter);
+  let pool = [...new Set((Array.isArray(picks) ? picks : []).filter(x => gray.includes(x)))];
+  if (pool.length < Math.min(DICE_MIN, gray.length)) pool = gray;
+  return { target: pool[rng(pool.length)], dice: pool.length };
+}
+
 // 投票を集計する。不正な票・欠けた票は棄権として扱う。
 export function tally(s, ballots, candidates = null) {
   const al = alive(s);
@@ -148,7 +167,7 @@ export function tally(s, ballots, candidates = null) {
     if (ok && candidates && candidates.length) ok = candidates.includes(target);
     if (seen.has(voter)) ok = false;
     seen.add(voter);
-    counted.push({ voter, target: ok ? target : null, reason: (b && b.reason) || '' });
+    counted.push({ voter, target: ok ? target : null, reason: (b && b.reason) || '', ...(ok && b.dice ? { dice: b.dice } : {}) });
   }
   const t = {};
   counted.forEach(b => { if (b.target) t[b.target] = (t[b.target] || 0) + 1; });
@@ -162,8 +181,8 @@ export function applyVote(s, ballots) {
   const round = s.runoff.length ? 2 : 1;
   const r = tally(s, ballots, s.runoff.length ? s.runoff : null);
   r.ballots.forEach(b => {
-    s.votes.push({ day: s.day, round, voter: b.voter, target: b.target });
-    s.secret.voteReasons.push({ day: s.day, round, voter: b.voter, target: b.target, reason: b.reason });
+    s.votes.push({ day: s.day, round, voter: b.voter, target: b.target, ...(b.dice ? { dice: b.dice } : {}) });
+    s.secret.voteReasons.push({ day: s.day, round, voter: b.voter, target: b.target, reason: b.reason, ...(b.dice ? { dice: b.dice } : {}) });
   });
   if (r.lead.length === 1) {
     const target = r.lead[0];
