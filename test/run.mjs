@@ -1150,4 +1150,12 @@ await test('記録の書き出し：内訳つき、キーは含まない', async
   assert.ok(r.state.log.length > 10);
 });
 
+await test('話す長さ：一人ずつの癖があり、一律の上限ではない', async () => {
+  const P = await import('../js/prompts.js');
+  PLAYERS.forEach(p => assert.ok(p.talk, p.id));
+  const s = E.newGame(2); s.day = 1; s.phase = 'day';
+  const m = P.speechMessages(s, 'todo', { topic: 'x' })[0].content;
+  assert.ok(m.includes('話す長さの癖：短く言い切る') && m.includes('毎回同じ長さにしない') && !m.includes('1〜3文、120字まで'));
+});
+
 console.log(`\n${passed} passed`);

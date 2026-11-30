@@ -141,6 +141,7 @@ function selfSheet(s, id) {
 人柄：${p.persona}
 人間関係：${p.relations}（自分から言わない限り、他の人は知らない。今日まで話題にしていないなら、軽々しく明かさない）${lost}${human}${flavorText(s, id)}
 口調：${p.speech}
+話す長さの癖：${p.talk || 'ふつう'}
 呼び方（必ずこの形）：${addressBook(s, id)}
 外見：${p.look}`;
 }
@@ -329,7 +330,7 @@ export function speechMessages(s, id, { topic = '', mode = 'discussion', candida
   const p = byId(id);
   const modeText = {
     discussion: `今は${s.day}日目の議論。進行役からの論点：「${topic || '直前の発言に応じる'}」。この論点に沿って、あなたの番の発言を1回だけする。`,
-    defense: `今は${s.day}日目の決選投票の前。あなた（${p.name}）は${candidates.map(x => NAME[x]).join('と')}の同数で決選投票の候補になった。追放されないように1回だけ弁明する。`,
+    defense: `今は${s.day}日目の決選投票の前。あなた（${p.name}）は${candidates.map(x => NAME[x]).join('と')}の同数で決選投票の候補になった。追放されないように1回だけ弁明する（大事な場面なので、長めに筋道立てて話してよい）。`,
     last_words: `あなたは投票で洋館から追放されることになった。最後の言葉を1回だけ言う（嘘や告白も可。反論や抵抗はもうしない）。`,
   }[mode];
   const system = `${common(s)}
@@ -346,7 +347,7 @@ ${s.memos[id] || '（まだない）'}
 {
   "gesture": "発言の前の表情・仕草（短く。外から見えることだけ。心の声は書かない。なければ空文字）",
   "face": "顔の表情を1つ：normal（ふつう）/ smile（笑顔）/ angry（怒り）/ sad（悲しみ）/ surprised（驚き）/ thinking（考え中）/ worried（不安）",
-  "speech": "台詞の中身だけ（かぎかっこや名前は付けない。1〜3文、120字まで。相づちや仲裁の言葉だけで終わらせず、毎回少なくとも1つは自分の意見＝誰への疑い・信頼・提案を入れる）",
+  "speech": "台詞の中身だけ（かぎかっこや名前は付けない。160字まで。長さは自分の『話す長さの癖』と場面しだいで、毎回同じ長さにしない：短い賛成・反対や一言の突っ込みなら1文でよい。推理を組み立てる、弁明する、偽者だと言い返すときは4〜5文まで使ってよい。基本は自分の意見＝誰への疑い・信頼・提案を入れる。中身のない相づちや仲裁の言葉だけで終わらせない）",
   "claim": null または {"role": "seer|medium|guard|villager", "results": [{"target": "人物id", "wolf": true/false}]}（狩人なら results は [{"target": "守って襲撃を防いだ人物id", "guarded": true}]）,
   "proposal": "今日の進め方や投票について、この発言で新しく皆に提案するときだけ、その中身を一行で（30字まで。例：今日はサイコロで投票する／占い師を名乗る2人の結果を比べてから決める）。普段は空文字",
   "agree": "【まだ決まっていない提案】に、この発言で賛成するなら true、反対するなら false。触れないなら null",

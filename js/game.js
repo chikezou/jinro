@@ -480,7 +480,7 @@ export class Game {
     if (misreadsMadman(speech)) problems.push('人狼と狂人は、お互いが誰か知りません。打ち合わせたり示し合わせたりはできません。そのルールに合うように直してください');
     if (role === 'wolf' && /私は人狼|俺は人狼|僕は人狼|私が人狼|俺が人狼|僕が人狼/.test(speech)) problems.push('人狼だと自白しないでください');
     problems.splice(0, problems.length, ...new Set(problems));
-    if (speech.length > 220) speech = speech.slice(0, 220) + '…';
+    if (speech.length > 260) speech = speech.slice(0, 260) + '…';
     const face = FACES.includes(obj.face) ? obj.face : faceFromGesture(gesture);
     return { ok: problems.length === 0, problems, speech, gesture, claim, face };
   }
