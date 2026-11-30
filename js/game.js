@@ -411,6 +411,9 @@ export class Game {
       problems.push('占い・霊媒の結果は能力で知った事実で、推理ではありません。結果に根拠や証拠を求めないでください。疑うなら「その人が本物の占い師（霊媒師）かどうか」を、名乗ったタイミングや同じ役職を名乗る人の有無、前後の食い違いから疑ってください');
     }
     // ルールの誤解：人狼と狂人が互いを知っている前提の台詞（訂正している台詞は通す）
+    // 自分が前に言ったこととほとんど同じ文を、言い直さない
+    const again = repeatedSentences(s, id, speech);
+    if (again.length && opt.mode === 'discussion') problems.push(`前にも言ったこと（「${again[0].slice(0, 30)}…」）を繰り返しています。皆もう聞いているので、その先（だから誰を疑うか、どう動くか、新しい論点）を話してください`);
     // 他人が出した占い・霊媒の結果を、そのまま言い直さない（名乗った本人は除く）
     const echoed = echoedResults(s, id, speech);
     if (echoed.length) problems.push(`結果は皆もう聞いています。「${echoed[0]}」のように結果を繰り返さず、結果を受けてその先（誰を疑うか、どう動くか）を話してください`);
@@ -425,6 +428,14 @@ export class Game {
   // 作り直しても直らなかった場合の後始末
   autoFix(id, obj, v) {
     let speech = v.speech || '';
+    // 自分の言い直しは、その文だけ外す（残りがあれば）
+    if (v.problems.some(p => p.includes('前にも言ったこと'))) {
+      const again = repeatedSentences(this.s, id, speech);
+      const parts = speech.split(/(?<=[。！？])/);
+      const kept = parts.filter(t => !again.includes(t.trim()));
+      if (kept.join('').trim()) speech = kept.join('').trim();
+      v = { ...v, problems: v.problems.filter(p => !p.includes('前にも言ったこと')) };
+    }
     // 結果の言い直しは、その一文だけ外す（残りがあれば）
     if (v.problems.some(p => p.includes('結果は皆もう聞いています'))) {
       const parts = speech.split(/(?<=[。！？])/);
@@ -791,6 +802,16 @@ export function resolveSpeaker(v, s) {
   const cast = [...(s && s.ids ? s.ids : []), ...PLAYERS.map(p => p.id), s && s.leaver, 'hayakawa'].filter(x => x && x !== HUMAN);
   const hit = cast.find(id => id === lower || NAME[id] === k);
   return hit || 'gm';
+}
+
+// その人が前に言った文とほとんど同じ文を探す（文字の2文字組の重なりで比べる）
+export function repeatedSentences(s, id, speech) {
+  const split = t => String(t || '').split(/(?<=[。！？])/).map(x => x.trim()).filter(x => x.length >= 12);
+  const grams = t => { const g = new Set(); const x = t.replace(/[、。！？「」\s]/g, ''); for (let i = 0; i < x.length - 1; i++) g.add(x.slice(i, i + 2)); return g; };
+  const sim = (a, b) => { let n = 0; a.forEach(x => { if (b.has(x)) n++; }); return n / Math.max(1, Math.min(a.size, b.size)); };
+  const before = s.log.filter(e => e.type === 'speech' && e.who === id).slice(-12).flatMap(e => split(e.text)).map(grams);
+  if (!before.length) return [];
+  return split(speech).filter(t => { const g = grams(t); return before.some(b => sim(g, b) >= 0.7); });
 }
 
 // 他人（名乗った占い師・霊媒師）が出した結果を、そのまま言い直している文を探す

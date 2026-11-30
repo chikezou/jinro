@@ -1005,4 +1005,26 @@ await test('占い師のタイミング「促されてから」：誰かが名�
   assert.ok(checked >= 5, `${checked}`);
 });
 
+
+await test('繰り返し：同じ人が前に言ったこととほとんど同じ文は作り直し、直らなければその文だけ外す', async () => {
+  const { repeatedSentences } = await import('../js/game.js');
+  const P = await import('../js/prompts.js');
+  const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(1) });
+  const g = new Game(ai, { storage: null }); g.start(1);
+  const s = g.s; s.day = 2;
+  const v = s.ids.find(x => s.roles[x] === 'villager'), mad = s.ids.find(x => s.roles[x] === 'madman');
+  E.recordClaim(s, mad, { role: 'seer', results: [{ target: v, wolf: true }] });
+  const first = `${NAME[mad]}さんが私を人狼だと言いましたが、私は人間なので${NAME[mad]}さんは偽者です。`;
+  s.log.push({ day: 2, type: 'speech', who: v, text: first });
+  const again = `${NAME[mad]}さんは私を人狼だと言いましたけど、私は人間なので${NAME[mad]}さんは偽者ですよ。だから今日は${NAME[mad]}さんに投票しましょう。`;
+  assert.equal(repeatedSentences(s, v, again).length, 1);
+  assert.equal(repeatedSentences(s, v, 'ユウトさんの昨日の投票先が気になります。理由を聞かせてください。').length, 0);
+  const c = g.checkSpeech(v, { speech: again }, { mode: 'discussion' });
+  assert.ok(!c.ok && c.problems.some(p => p.includes('前にも言ったこと')));
+  assert.equal(g.autoFix(v, {}, c).speech, `だから今日は${NAME[mad]}さんに投票しましょう。`);
+  // 視点の結論に「もう伝えてある」の印が付く
+  const m = P.speechMessages(s, v, { topic: 'x' })[0].content;
+  assert.ok(m.includes('皆にはもう伝えてある。繰り返さず'));
+});
+
 console.log(`\n${passed} passed`);
