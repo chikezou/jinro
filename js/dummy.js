@@ -81,6 +81,12 @@ export function makeDummy(seed = 7, { errorRate = 0.15 } = {}) {
       let speech = OPEN[id](addressOf(id, t));
       if (attempt === 0 && chance(errorRate)) speech = speech.replace(addressOf(id, t), NAME[t] + (id === 'todo' ? 'さん' : '君'));
       if (meta.day >= 2 && chance(0.04)) return { gesture: '首をかしげて', face: 'thinking', speech: `${addressOf(id, t)}の言うルールが本当か、確かめたいですね。`, askGM: '人狼は毎晩必ず誰かを襲うのですか？', claim: null, memo: '' };
+      if (meta.mode === 'discussion' && meta.pending && meta.pending.who !== id && chance(0.6)) {
+        const ok = chance(0.75);
+        return { gesture: pick(GEST), face: 'normal', speech: speech + (ok ? ' その提案に賛成です。' : ' その提案には反対です。'), claim: null, agree: ok, memo: '' };
+      }
+      if (meta.mode === 'discussion' && meta.day === 1 && !meta.pending && !(meta.rules || []).length && chance(0.12))
+        return { gesture: pick(GEST), face: 'thinking', speech: speech + ' 今日はまだ材料が少ないので、サイコロで投票しませんか。', claim: null, proposal: '今日はサイコロで投票する', memo: '' };
       return { gesture: pick(GEST), face: pick(['normal', 'thinking', 'angry', 'worried', 'smile', 'surprised', 'sad']), speech, claim: null, memo: `${NAME[t]}が気になる。` };
     }
 
@@ -90,7 +96,7 @@ export function makeDummy(seed = 7, { errorRate = 0.15 } = {}) {
       if (meta.role === 'wolf') c = cands.filter(x => meta.roles[x] !== 'wolf');
       if (!c.length) c = cands;
       if (attempt === 0 && chance(errorRate / 3)) return { target: 'nobody', reason: '' }; // 不正票（棄権扱いの試験）
-      if (meta.gray && meta.gray.length && chance(0.35)) {
+      if (meta.gray && meta.gray.length && chance((meta.rules || []).some(r => /サイコロ/.test(r.text)) ? 0.85 : 0.35)) {
         let g = meta.gray;
         if (meta.role === 'wolf') { const h = g.filter(x => meta.roles[x] !== 'wolf'); if (h.length >= 3) g = h; }
         return { target: 'dice', dice: g, reason: 'まだ材料が少ないので、サイコロにした。', memo: 'サイコロにした。' };
@@ -118,7 +124,10 @@ export function makeDummy(seed = 7, { errorRate = 0.15 } = {}) {
     if (kind === 'night_guard') return { guard: pick(meta.alive.filter(x => x !== meta.id)), memo: '守る人を選んだ。' };
     if (kind === 'gm' && meta.pub) return { answer: '皆様にお答えいたします。人狼は二日目の夜から、毎晩必ずどなたかお一人を襲います。襲わないという選択はございません。' };
     if (kind === 'gm') return { answer: '探偵様、良いご質問でございます。ルールの範囲でお答えしますと、占い師が知るのは「人狼かどうか」だけでございます。' };
-    if (kind === 'summary') return { lines: ['（ダミー）総括です。1日目の投票が流れを決めました。', '（ダミー）人狼側の好手は、占い師を偽ったことでございます。'] };
+    if (kind === 'summary') {
+      const t = ['総評', '勝敗の分かれ目', '人狼側の好手と悪手', '人間側の好手と悪手', '光った人・惜しかった人'];
+      return { sections: [...t.map(x => ({ title: x, text: `（ダミー）${x}です。1日目の投票が流れを決めました。\n・二行目の箇条書き` })), { title: meta.state && meta.state.human ? `${meta.state.human.name}様への寸評` : '探偵様への寸評', text: '（ダミー）寸評です。' }], closing: '（ダミー）またのお越しを。' };
+    }
     if (kind === 'greetings') return { lines: (meta.actors || []).filter((_, i) => i % 4 !== 3).map((id, i) => ({ who: i % 2 ? NAME[id] : id, text: `（ダミー）${NAME[id]}のあいさつ${i % 2 ? '：ゲームの話' : '：演技の話'}` })) };
     if (kind === 'aftertalk') return { lines: [{ who: 'ishida', text: '（ダミー）いやあ、あの場面は私も迷いましたよ。' }] };
     return {};

@@ -90,6 +90,19 @@ function renderStory() {
         const res = fmt(e.results);
         frag.appendChild(el('span', 'claim', `${NAME[e.who]}が「${ROLES[e.role]}」と名乗り出た${res ? '（' + res + '）' : ''}`));
       }
+    } else if (e.type === 'rule') {
+      const who = x => x.map(id => NAME[id]).join('・');
+      frag.appendChild(el('span', 'claim rule' + (e.rejected ? ' off' : ''), e.rejected
+        ? `提案は見送り：「${e.text}」（反対：${who(e.no)}）`
+        : `皆で決めた：「${e.text}」（${NAME[e.by]}の提案。賛成：${who(e.yes)}）`));
+    } else if (e.type === 'review') {
+      const d = el('div', 'review');
+      d.appendChild(el('div', 'rv-h', e.title || '対戦レビュー'));
+      (e.sections || []).forEach(x => {
+        d.appendChild(el('div', 'rv-t', x.title));
+        String(x.text || '').split(/\n+/).filter(Boolean).forEach(p => d.appendChild(el('p', 'rv-p', p)));
+      });
+      frag.appendChild(d);
     } else if (e.type === 'wolfchat') {
       // 人狼どうしの相談（あなたと仲間にしか見えない）
       const m = el('div', 'msg wolf' + (e.who === HUMAN ? ' me' : ''));
@@ -204,6 +217,13 @@ function renderBoard() {
     return li(`${NAME[c.who]}：${ROLES[c.role]}${res ? '　' + res : ''}`, `${c.day}日目〜`);
   }))] : [el('p', 'note', 'まだありません')]));
 
+  const rules = (s.rules || []).filter(r => r.day === s.day);
+  const pend = s.pending && s.pending.day === s.day ? s.pending : null;
+  if (rules.length || pend) parts.push(sec('今日の決まり', [
+    ...(rules.length ? [ul(rules.map(r => li(`「${r.text}」`, `賛成${r.yes.length}`)))] : []),
+    ...(pend ? [el('p', 'note', `相談中：${NAME[pend.who]}「${pend.text}」（賛成${pend.yes.length}・反対${pend.no.length}）`)] : []),
+  ]));
+
   if (s.votes.length) {
     const ld = s.votes[s.votes.length - 1];
     const vs = s.votes.filter(v => v.day === ld.day && v.round === ld.round);
@@ -221,10 +241,29 @@ function renderBoard() {
     el('p', 'note', kinds || ''),
     ...(u.dropped && Object.keys(u.dropped).length ? [el('p', 'note', '採用できなかった発言：' + Object.entries(u.dropped).map(([id, n]) => `${NAME[id]} ${n}`).join('、'))] : []),
     el('p', 'note', providerLabel()),
+    exportButton(s),
   ]));
 
   if (settings.showSecrets) parts.push(secretSection(s));
   b.replaceChildren(...parts);
+}
+function exportButton(s) {
+  const b = el('button', 'ghost small', '記録を書き出す');
+  b.type = 'button';
+  b.title = '費用の内訳・呼び出しの記録・会話をファイルに保存します（キーは含みません）';
+  b.onclick = async () => {
+    if (s.phase !== 'ended' && !(await confirmBox('ゲームの途中です。書き出したファイルには全員の役職などのネタバレが入ります。書き出しますか？'))) return;
+    const data = game.exportRecord({ version: document.documentElement.dataset.version || '' });
+    const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+    const d = new Date();
+    const p = n => String(n).padStart(2, '0');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `jinro-record-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+  return b;
 }
 const KIND = { wolfchat: '人狼の相談', speech: '発言', vote: '投票', director: '進行役', night_wolves: '人狼', night_seer: '占い', night_guard: '護衛', gm: 'GM', summary: '総括', greetings: 'あいさつ', aftertalk: '感想戦' };
 

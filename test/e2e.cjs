@@ -20,7 +20,7 @@ const OUT = process.env.SHOTS || '/tmp/shots';
   await click('朝を迎える');
   await click('議論を続ける');
   await click('議論を続ける');
-  await p.selectOption('#board select', 'ren');
+  await p.selectOption('#board select:not(.gsel)', 'ren');
   await p.getByRole('button', { name: '指名する' }).click();
   await p.getByRole('button', { name: '確定' }).click();
   await p.fill('#ask-input', '霊媒師は何が分かるのですか？');

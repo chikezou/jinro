@@ -177,7 +177,7 @@ export class AI {
     }
     const j = await r.json();
     const text = j.choices?.[0]?.message?.content || '';
-    this.onCall && this.onCall({ kind, messages, text, usage: j.usage || { prompt_tokens: estTokens(messages), completion_tokens: estTokens(text) }, ms: Date.now() - t0, attempt });
+    this.onCall && this.onCall({ kind, messages, text, model: j.model || body.model || '', usage: j.usage || { prompt_tokens: estTokens(messages), completion_tokens: estTokens(text) }, ms: Date.now() - t0, attempt });
     return text;
   }
 
@@ -240,7 +240,7 @@ export function prepareMessages(messages, model) {
 
 // 呼び出しの種類ごとの返事の長さの上限（考える系のモデルの思考分も含めて余裕を持たせる）
 export function maxTokens(kind) {
-  return { summary: 5000, greetings: 5000, aftertalk: 4000 }[kind] || 3000;
+  return { summary: 9000, greetings: 5000, aftertalk: 4000 }[kind] || 3000;
 }
 
 export function parseJSON(text) {

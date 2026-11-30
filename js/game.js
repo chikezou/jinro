@@ -45,6 +45,37 @@ export class Game {
     if (c.attempt) u.retries++;
     u.perDay = u.perDay || {};
     u.perDay[this.s.day] = (u.perDay[this.s.day] || 0) + 1;
+    // 呼び出しの種類ごとの内訳（書き出し用）
+    const ks = (u.kindStats = u.kindStats || {});
+    const k = (ks[c.kind] = ks[c.kind] || { calls: 0, prompt: 0, cached: 0, completion: 0, reasoning: 0, cost: 0, ms: 0, retries: 0, models: {} });
+    k.calls++;
+    k.prompt += c.usage?.prompt_tokens || 0;
+    k.cached += c.usage?.prompt_tokens_details?.cached_tokens || 0;
+    k.completion += c.usage?.completion_tokens || 0;
+    k.reasoning += c.usage?.completion_tokens_details?.reasoning_tokens || 0;
+    k.cost += c.usage?.cost || 0;
+    k.ms += c.ms || 0;
+    if (c.attempt) k.retries++;
+    if (c.model) k.models[c.model] = (k.models[c.model] || 0) + 1;
+  }
+
+  // 記録の書き出し（分析用）。キーは含めない。ゲーム途中なら役職などのネタバレを含む
+  exportRecord(meta = {}) {
+    const st = { ...this.ai.settings };
+    delete st.customKey;
+    Object.keys(st).forEach(k => { if (/key/i.test(k) && !['keyStore', 'keyLimit'].includes(k)) delete st[k]; });
+    const s = this.s;
+    const sample = {};
+    [...this.calls].reverse().forEach(c => { if (!sample[c.kind]) sample[c.kind] = { day: c.day, model: c.model, usage: c.usage, ms: c.ms, messages: c.messages, response: c.text }; });
+    return {
+      app: '洋館人狼事件', version: meta.version || '', exportedAt: new Date().toISOString(),
+      settings: st,
+      summary: s ? { mode: s.mode, day: s.day, phase: s.phase, winner: s.winner, human: s.human, logEntries: s.log.length } : null,
+      usage: s ? s.usage : null,
+      calls: this.calls.map(c => ({ kind: c.kind, day: c.day, t: c.t, ms: c.ms, attempt: c.attempt || 0, model: c.model || '', dummy: !!c.dummy, usage: c.usage })),
+      lastCallOfEachKind: sample,
+      state: s,
+    };
   }
 
   push(entries, tag) {
@@ -240,7 +271,7 @@ export class Game {
     const ask = lastSpeech && proposalKind(lastSpeech.text);
     const quote = ask ? `「${lastSpeech.text.slice(0, 40)}${lastSpeech.text.length > 40 ? '…' : ''}」` : '';
     const replyTopic = ask === 'proposal'
-      ? `${NAME[lastSpeech.who]}さんの提案${quote}に、賛成か反対かを、良い点と悪い点を比べて答える。賛成なら、どう進めるかも一言`
+      ? `${NAME[lastSpeech.who]}さんの提案${quote}に、賛成か反対かを、良い点と悪い点を比べて答える（agree に賛否を入れる）。賛成なら、どう進めるかも一言`
       : ask === 'question' ? `${NAME[lastSpeech.who]}さんの皆への問いかけ${quote}に、自分の考えで答える` : '';
     const replies = ask ? (ask === 'proposal' ? 2 : 1) : 0;
     const picked = order.slice(0, n);
@@ -298,11 +329,40 @@ export class Game {
       entries.push({ type: 'claim', who: id, role: c.role, results: c.results, report: prior.length > 0, fresh: c.results.filter(r => !known.includes(r.target)) });
     }
     this.push(entries, tag);
+    if (opt.mode === 'discussion') this.trackProposal(id, obj, v.speech, tag);
     // ルールで意見が割れたら、AI の人物も GM に皆の前で確認できる（1巡に1回まで）
     const q = obj && typeof obj.askGM === 'string' ? obj.askGM.trim().slice(0, 80) : '';
     if (q && opt.mode === 'discussion' && s.gmAskedRound !== `${s.day}-${s.talks}`) {
       s.gmAskedRound = `${s.day}-${s.talks}`;
       await this.gmPublic(id, q, tag);
+    }
+  }
+
+  // ---------- 今日の決まり ----------
+  // 提案（proposal）と賛否（agree）を数え、賛成が3人以上かつ反対より多ければ「今日の決まり」にする。
+  // 反対が2人以上で賛成以上なら見送り。未決の提案は1つだけ（新しい提案が来たら置き換える）。決まりはその日だけ。
+  trackProposal(who, obj, text, tag) {
+    const s = this.s;
+    s.rules = s.rules || [];
+    if (s.pending && s.pending.day !== s.day) s.pending = null;
+    const p = s.pending;
+    const agree = obj && (obj.agree === true || obj.agree === false) ? obj.agree : null;
+    const prop = obj && typeof obj.proposal === 'string' ? obj.proposal.trim().replace(/^[「『]|[」』]$/g, '').slice(0, 50) : '';
+    if (p && who !== p.who && agree !== null && !p.yes.includes(who) && !p.no.includes(who)) {
+      (agree ? p.yes : p.no).push(who);
+      if (p.yes.length >= 3 && p.yes.length > p.no.length) {
+        const rule = { day: s.day, text: p.text, by: p.who, yes: p.yes.slice(), no: p.no.slice() };
+        s.rules.push(rule);
+        s.pending = null;
+        this.push([{ type: 'rule', ...rule }], tag);
+      } else if (p.no.length >= 2 && p.no.length >= p.yes.length) {
+        s.pending = null;
+        this.push([{ type: 'rule', rejected: true, day: s.day, text: p.text, by: p.who, yes: p.yes.slice(), no: p.no.slice() }], tag);
+      }
+      return;
+    }
+    if (prop.length >= 4 && !s.rules.some(r => r.day === s.day && r.text === prop)) {
+      s.pending = { day: s.day, who, text: prop, yes: [who], no: [] };
     }
   }
 
@@ -574,6 +634,10 @@ export class Game {
     }
     s.named = false;
     this.push(entries, tag);
+    if (s.phase === 'day' && t) {
+      const isProp = proposalKind(t) === 'proposal' && !(s.pending && s.pending.day === s.day && humanStance(t) !== null);
+      this.trackProposal(HUMAN, isProp ? { proposal: t.replace(/\s+/g, ' ').slice(0, 50) } : { agree: humanStance(t) }, t, tag);
+    }
     return true;
   }
 
@@ -733,9 +797,11 @@ export class Game {
       this.header('エピローグ');
       this.push(this.isPlayer ? S.endingLinesPlayer(s) : S.endingLines(s, det), 'エピローグ');
       const o = await this.ai.json('summary', P.summaryMessages(s), { kind: 'summary', state: s });
-      if (o && Array.isArray(o.lines)) {
-        this.header('GMの総括');
-        this.push(o.lines.slice(0, 8).map(t => ({ type: 'gm', text: String(t).replace(/^GM[「:：]?|」$/g, '') })), 'GMの総括');
+      const review = toReview(s, o);
+      if (review) {
+        this.header('対戦レビュー');
+        this.push([{ type: 'gm', text: 'さて、この一局を振り返らせていただきましょう。' }, { type: 'review', title: '対戦レビュー', sections: review.sections }], '対戦レビュー');
+        if (review.closing) this.push([{ type: 'gm', text: review.closing, face: 'smile' }], '対戦レビュー');
       }
       this.header('種明かし');
       // 出演者のあいさつは AI に作らせる（失敗したら固定の台詞）
@@ -798,7 +864,7 @@ export class Game {
   dummyMeta(id, opt) {
     const s = this.s;
     return {
-      id, mode: opt.mode, topic: opt.topic, gray: opt.gray, role: s.roles[id], day: s.day, alive: E.alive(s), runoff: s.runoff,
+      id, mode: opt.mode, topic: opt.topic, gray: opt.gray, pending: s.pending && s.pending.day === s.day ? s.pending : null, rules: (s.rules || []).filter(r => r.day === s.day), role: s.roles[id], day: s.day, alive: E.alive(s), runoff: s.runoff,
       knowledge: s.knowledge[id], claimed: s.claims.filter(c => c.who === id).map(c => c.role),
       unreported: this.unreported(id), candidates: opt.candidates, roles: s.roles,
       published: s.claims.filter(c => c.who === id).flatMap(c => c.results || []),
@@ -840,6 +906,32 @@ export function echoedResults(s, id, speech) {
     if (m && !/(なら|としたら|とすると|とすれば|もし|仮に)/.test(t.slice(Math.max(0, m.index - 6), m.index + m[0].length + 6))) out.push(m[0]);
   });
   return out;
+}
+
+// GM の返答を対戦レビューの形にそろえる（見出しは決まった順。古い形式 lines にも対応）
+export function toReview(s, o) {
+  if (!o) return null;
+  const titles = P.REVIEW_TITLES(s);
+  const clean = t => String(t || '').replace(/^GM[「:：]?|」$/g, '').trim().slice(0, 900);
+  if (Array.isArray(o.sections)) {
+    const got = o.sections.filter(x => x && x.text);
+    const sections = titles.map((t, i) => {
+      const m = got.find(x => String(x.title || '').replace(/\s/g, '') === t.replace(/\s/g, '')) || got.find(x => String(x.title || '').includes(t.slice(0, 4))) || (got.length === titles.length ? got[i] : null);
+      return m ? { title: t, text: clean(m.text) } : null;
+    }).filter(Boolean);
+    if (!sections.length && got.length) got.slice(0, 8).forEach(x => sections.push({ title: String(x.title || '寸評').slice(0, 30), text: clean(x.text) }));
+    return sections.length ? { sections, closing: clean(o.closing).slice(0, 200) } : null;
+  }
+  if (Array.isArray(o.lines) && o.lines.length) return { sections: [{ title: '総評', text: o.lines.slice(0, 8).map(clean).join('\n') }], closing: '' };
+  return null;
+}
+
+// プレイヤーの発言が、未決の提案への賛成か反対か（どちらでもなければ null）
+export function humanStance(t) {
+  const x = String(t || '');
+  if (/(反対|やめ(よう|ません|ておき)|賛成できない|賛成しない|乗れない|気が進まない)/.test(x)) return false;
+  if (/(賛成|いいと思|良いと思|乗ります|乗る|それでいこう|それで行こう|そうしよう|異議なし|同意)/.test(x)) return true;
+  return null;
 }
 
 // 発言が「進め方・作戦の提案」か「皆への問いかけ」かを見分ける

@@ -48,6 +48,9 @@ export function publicFacts(s) {
   if (sum.length) lines.push('名乗り出の整理：\n' + sum.join('\n'));
   const derived = derivedFacts(s);
   if (derived.length) lines.push('ルールから言えること（推理の材料。名乗り出が本当かどうかは別に考える）：\n' + derived.join('\n'));
+  const rules = (s.rules || []);
+  if (rules.length) lines.push('皆で決めたこと（その日の決まり）：\n' + rules.map(r => `- ${r.day}日目：「${r.text}」（${NAME[r.by]}の提案。賛成：${r.yes.map(x => NAME[x]).join('・')}${r.no.length ? '／反対：' + r.no.map(x => NAME[x]).join('・') : ''}）`).join('\n'));
+  if (s.pending && s.pending.day === s.day) lines.push(`【まだ決まっていない提案】${NAME[s.pending.who]}「${s.pending.text}」（賛成：${s.pending.yes.map(x => NAME[x]).join('・')}${s.pending.no.length ? '／反対：' + s.pending.no.map(x => NAME[x]).join('・') : ''}）。賛成が3人以上で反対より多ければ、今日の決まりになる。`);
   const days = [...new Set(s.votes.map(v => v.day))];
   days.forEach(d => {
     [1, 2].forEach(round => {
@@ -345,6 +348,8 @@ ${s.memos[id] || '（まだない）'}
   "face": "顔の表情を1つ：normal（ふつう）/ smile（笑顔）/ angry（怒り）/ sad（悲しみ）/ surprised（驚き）/ thinking（考え中）/ worried（不安）",
   "speech": "台詞の中身だけ（かぎかっこや名前は付けない。1〜3文、120字まで。相づちや仲裁の言葉だけで終わらせず、毎回少なくとも1つは自分の意見＝誰への疑い・信頼・提案を入れる）",
   "claim": null または {"role": "seer|medium|guard|villager", "results": [{"target": "人物id", "wolf": true/false}]}（狩人なら results は [{"target": "守って襲撃を防いだ人物id", "guarded": true}]）,
+  "proposal": "今日の進め方や投票について、この発言で新しく皆に提案するときだけ、その中身を一行で（30字まで。例：今日はサイコロで投票する／占い師を名乗る2人の結果を比べてから決める）。普段は空文字",
+  "agree": "【まだ決まっていない提案】に、この発言で賛成するなら true、反対するなら false。触れないなら null",
   "askGM": "ルールについて意見が割れていて、GMに皆の前で確認したいときだけ、その質問（40字まで）。普段は空文字",
   "memo": "自分用メモの更新版（知っていること・疑い・次の方針。200字まで）"
 }
@@ -359,6 +364,14 @@ ${publicLog(s)}
 
 ${modeText}`;
   return [{ role: 'system', content: system }, { role: 'user', content: user }];
+}
+
+function ruleNote(s) {
+  const today = (s.rules || []).filter(r => r.day === s.day);
+  if (!today.length) return '';
+  const dice = today.some(r => /サイコロ/.test(r.text)) && diceDay(s);
+  return `今日の決まり：${today.map(r => `「${r.text}」`).join('、')}。皆で決めたことなので、投票はこれに沿うのが基本${dice ? '（サイコロの決まりなら target は "dice"）' : ''}。破るのは、決まった後に新しい事実が出たなど、皆が納得する強い理由があるときだけ（破った票は目立ち、疑われる手がかりになる）。破るなら reason にその理由を書く。
+`;
 }
 
 function diceNote(s, id) {
@@ -382,7 +395,7 @@ ${s.memos[id] || '（まだない）'}
 
 今は${s.day}日目の${s.runoff.length ? '決選投票' : '投票'}。追放したい1人に投票する。投票先は：${cands.map(x => `${NAME[x]}=${x}`).join('、')}。
 理由は「なんとなく」ではなく、根拠を少なくとも1つ挙げる：名乗り出や結果の真偽、発言の中身や変化、かばい方・攻め方のつながり、投票の記録、結果への反応など（本当の理由。人狼なら本音でよい。これは本人しか見ない）。
-${diceDay(s) ? diceNote(s, id) : ''}返答は JSON だけ：{"target": "人物id"${diceDay(s) ? '（サイコロなら "dice"）, "dice": ["サイコロの候補id（3人以上。サイコロのときだけ）"]' : ''}, "reason": "本当の理由（80字まで）", "memo": "メモの更新版（200字まで）"}`;
+${diceDay(s) ? diceNote(s, id) : ''}${ruleNote(s)}返答は JSON だけ：{"target": "人物id"${diceDay(s) ? '（サイコロなら "dice"）, "dice": ["サイコロの候補id（3人以上。サイコロのときだけ）"]' : ''}, "reason": "本当の理由（80字まで）", "memo": "メモの更新版（200字まで）"}`;
   const user = `【公開情報】
 ${publicFacts(s)}
 
@@ -547,20 +560,146 @@ export function fullTruth(s) {
   return L.join('\n');
 }
 
+// ---------- 対戦レビューの材料（コードが整理する） ----------
+export const REVIEW_TITLES = s => ['総評', '勝敗の分かれ目', '人狼側の好手と悪手', '人間側の好手と悪手', '光った人・惜しかった人', s.human ? `${NAME[HUMAN]}様への寸評` : '探偵様への寸評'];
+
+export function reviewMaterial(s) {
+  const R = id => roleName(s.roles[id]);
+  const NR = id => `${NAME[id]}（${R(id)}）`;
+  const isW = id => s.roles[id] === 'wolf';
+  const L = [];
+  const nights = s.secret.nights || [];
+  const claimsOf = d => s.claims.filter(c => c.day === d);
+  // 日ごとの流れ
+  L.push('■ 日ごとの流れ');
+  const lastDay = Math.max(s.day, ...idsOf(s).map(id => s.status[id].day || 0));
+  for (let d = 1; d <= lastDay; d++) {
+    const x = [];
+    const killed = idsOf(s).find(id => s.status[id].state === 'killed' && s.status[id].day === d);
+    const prevN = nights.find(n => n.day === d - 1);
+    if (d === 1) x.push('朝：初夜は襲撃なし');
+    else if (killed) x.push(`朝：${NR(killed)}が襲われて死亡`);
+    else x.push(`朝：死者なし${prevN && prevN.attack ? `（${NAME[prevN.attack]}への襲撃を狩人が防いだ）` : ''}`);
+    const seen = new Set();
+    claimsOf(d).forEach(c => {
+      const k = c.who + c.role;
+      const first = !s.claims.some(o => o.who === c.who && o.role === c.role && o.day < d);
+      const res = (c.results || []).map(r => c.role === 'guard' ? `${NAME[r.target]}を守った` : `${NAME[r.target]}${r.wolf ? '＝人狼' : '＝人間'}`).join('・');
+      if (seen.has(k)) return; seen.add(k);
+      const real = s.roles[c.who] === c.role;
+      x.push(`${first ? '名乗り' : '報告'}：${NAME[c.who]}が${roleName(c.role)}${first ? 'を名乗る' : 'の結果'}${res ? '（' + res + '）' : ''}${first && !real ? `【本当は${R(c.who)}】` : ''}`);
+    });
+    (s.rules || []).filter(r => r.day === d).forEach(r => x.push(`決まり：「${r.text}」（${NAME[r.by]}の提案、賛成${r.yes.length}）`));
+    [1, 2].forEach(round => {
+      const vs = s.votes.filter(v => v.day === d && v.round === round);
+      if (!vs.length) return;
+      const t = {};
+      vs.forEach(v => { if (v.target) t[v.target] = (t[v.target] || 0) + 1; });
+      const ranked = Object.entries(t).sort((p, q) => q[1] - p[1]);
+      const ex = idsOf(s).find(id => s.status[id].state === 'exiled' && s.status[id].day === d);
+      const dice = vs.filter(v => v.dice).length;
+      const wolfVotes = vs.filter(v => isW(v.voter)).map(v => `${NAME[v.voter]}→${v.target ? NAME[v.target] : '棄権'}`).join('、');
+      const end = round === 2 || !s.votes.some(v => v.day === d && v.round === 2) ? (ex ? `${NR(ex)}を追放${isW(ex) ? '【的中】' : '【外れ】'}` : '追放なし') : '同数で決選へ';
+      x.push(`${round === 2 ? '決選投票' : '投票'}：${ranked.map(([id, n]) => `${NAME[id]}${n}票`).join('、') || '有効票なし'}${dice ? `（うちサイコロ${dice}票）` : ''}。人狼の票：${wolfVotes || 'なし'}。結果：${end}`);
+    });
+    const n = nights.find(n => n.day === d);
+    if (n) x.push(`夜：人狼は${n.attack ? NAME[n.attack] : 'なし'}を襲撃／狩人は${n.guard ? NAME[n.guard] : 'なし'}を護衛／占い師は${n.divine ? NAME[n.divine] : 'なし'}を占う${n.attack ? (n.killed ? '→襲撃成功' : '→狩人が守り切った') : ''}`);
+    L.push(`${d}日目：\n  ` + x.join('\n  '));
+  }
+  // 一人ずつの投票の的中率
+  L.push('■ 一人ずつの投票（追放したかった相手が人狼だった割合）');
+  idsOf(s).forEach(id => {
+    const vs = s.votes.filter(v => v.voter === id && v.round === 1);
+    if (!vs.length) return;
+    const valid = vs.filter(v => v.target);
+    const hit = valid.filter(v => isW(v.target)).length;
+    const dice = vs.filter(v => v.dice).length;
+    L.push(`- ${NR(id)}：${valid.length}票中、${isW(id) ? '仲間の人狼へ' : '人狼へ'}${hit}票${dice ? `（うちサイコロ${dice}）` : ''}${vs.length - valid.length ? `、棄権${vs.length - valid.length}` : ''}`);
+  });
+  // 勝敗を分けたかもしれない場面の候補
+  L.push('■ 分かれ目の候補（このまま使わず、選んで語る）');
+  const cand = [];
+  idsOf(s).filter(id => s.status[id].state === 'exiled').forEach(id => {
+    const d = s.status[id].day;
+    const fin = s.votes.some(v => v.day === d && v.round === 2) ? 2 : 1;
+    const vs = s.votes.filter(v => v.day === d && v.round === fin && v.target === id);
+    if (!isW(id)) cand.push(`${d}日目に人間の${NR(id)}を追放した（投票した人：${vs.map(v => NAME[v.voter] + (isW(v.voter) ? '【狼】' : '')).join('・')}）`);
+    else cand.push(`${d}日目に人狼の${NAME[id]}を追放した（投票した人：${vs.map(v => NAME[v.voter]).join('・')}）`);
+  });
+  nights.filter(n => n.attack && !n.killed && n.day > 0).forEach(n => cand.push(`${n.day}日目の夜、狩人が${NR(n.attack)}を守り切った`));
+  nights.filter(n => n.killed && ['seer', 'medium', 'guard'].includes(s.roles[n.killed])).forEach(n => cand.push(`${n.day}日目の夜、人狼が${NR(n.killed)}を襲った`));
+  const fakes = [];
+  s.claims.filter(c => s.roles[c.who] !== c.role && ['seer', 'medium', 'guard'].includes(c.role))
+    .forEach(c => { if (!fakes.some(f => f.who === c.who && f.role === c.role)) fakes.push(c); });
+  fakes.forEach(c => cand.push(`${c.day}日目、${NR(c.who)}が${roleName(c.role)}を偽って名乗った（${s.status[c.who].state === 'alive' ? '最後まで生き残った' : s.status[c.who].state === 'exiled' ? s.status[c.who].day + '日目に追放' : s.status[c.who].day + '日目に襲撃'}）`));
+  s.votes.filter(v => v.round === 1).map(v => v.day).filter((d, i, a) => a.indexOf(d) === i).forEach(d => {
+    const t = {};
+    s.votes.filter(v => v.day === d && v.round === 1 && v.target).forEach(v => { t[v.target] = (t[v.target] || 0) + 1; });
+    const r = Object.values(t).sort((a, b) => b - a);
+    if (r.length >= 2 && r[0] >= 3 && r[0] - r[1] <= 1) cand.push(`${d}日目の投票は${r[0]}対${r[1]}の僅差だった`);
+  });
+  (s.rules || []).filter(r => /サイコロ/.test(r.text)).forEach(r => {
+    const br = s.votes.filter(v => v.day === r.day && v.round === 1 && v.target && !v.dice).map(v => NAME[v.voter] + (isW(v.voter) ? '【狼】' : ''));
+    if (br.length) cand.push(`${r.day}日目は「サイコロ」に決めたのに、名指しで投票した人：${br.join('・')}`);
+  });
+  L.push(cand.length ? cand.map(c => '- ' + c).join('\n') : '- （特になし）');
+  // プレイヤー／探偵
+  if (s.human) {
+    const vs = s.votes.filter(v => v.voter === HUMAN);
+    const st = s.status[HUMAN];
+    L.push(`■ ${NAME[HUMAN]}様（本物の参加者）：役職は${R(HUMAN)}。${st.state === 'alive' ? '最後まで生き残った' : st.state === 'exiled' ? st.day + '日目に追放された' : st.day + '日目の朝に襲われた'}。`
+      + `投票：${vs.map(v => `${v.day}日目${v.round === 2 ? '決選' : ''}→${v.target ? NR(v.target) + (v.dice ? '（サイコロ）' : '') : '棄権'}`).join('、') || 'なし'}。`
+      + `名乗り：${[...new Set(s.claims.filter(c => c.who === HUMAN).map(c => roleName(c.role)))].join('・') || 'なし'}。`
+      + `提案：${(s.rules || []).filter(r => r.by === HUMAN).map(r => '「' + r.text + '」（決まりになった）').join('、') || 'なし（または決まりにならなかった）'}。`
+      + `発言${s.log.filter(e => e.type === 'speech' && e.who === HUMAN).length}回。`);
+  } else {
+    const det = s.detective || {};
+    L.push(`■ 探偵様の指名：${(det.list || []).map(n => `${n.day}日目に${NR(n.target)}（${n.correct ? '正解' : '誤り'}）`).join('、') || 'なし'}。得点${det.total || 0}。`);
+  }
+  return L.join('\n');
+}
+
+// 終幕用：全日の公開の会話（長い台詞は詰める）
+export function fullPublicLog(s, max = 260) {
+  const out = [];
+  let day = -1;
+  s.log.forEach(e => {
+    if (!['speech', 'gm'].includes(e.type) || e.day < 1 || ['感想戦', 'エピローグ', '対戦レビュー', '種明かし'].includes(e.tag)) return;
+    if (e.day !== day) { day = e.day; out.push(`--- ${day}日目 ---`); }
+    const t = String(e.text).replace(/\s+/g, ' ');
+    out.push(`${e.type === 'gm' ? 'GM' : NAME[e.who]}「${t.length > 110 ? t.slice(0, 110) + '…' : t}」`);
+  });
+  return out.slice(-max).join('\n');
+}
+
 export function summaryMessages(s) {
-  const system = `あなたはGM（老紳士）。${EXTRAS.gm.speech}
-事件が終わった。${s.human ? `参加者の${NAME[HUMAN]}様` : '探偵様'}に向けて総括をする。${s.human ? `${NAME[HUMAN]}様ご自身の判断の良かった点・惜しかった点にも触れる。` : ''}誰の判断が流れを変えたか、名場面を2〜3つ（実際の議論・投票から選ぶ）、人狼側と人間側それぞれの好手と失敗を語る。本編で伏せられていた事情（投票の本当の理由、夜の相談）も明かしてよい。
+  const titles = REVIEW_TITLES(s);
+  const who = s.human ? `${NAME[HUMAN]}様` : '探偵様';
+  const system = `あなたはGM（老紳士）であり、数え切れない人狼の卓を見てきた玄人。${EXTRAS.gm.speech}
+事件が終わった。${who}に向けて「対戦レビュー」を書く。観戦記の解説者のように、具体的に、公平に、少し辛口に。
+書き方：
+- 必ず【材料】の事実（何日目・誰・何票・誰の役職）に基づいて書く。材料にないことを作らない。
+- 抽象的な褒め言葉（「見事でした」「よく頑張りました」）だけで終わらせない。どの場面の、どの判断が、なぜ良かった／悪かったかを書く。
+- 「勝敗の分かれ目」では、流れを変えた場面を1〜2つ選び、「もしその日に〇〇していれば、〜だったかもしれない」という別の選択も示す。
+- 好手と悪手は、両陣営それぞれ1〜3個。人狼側は作戦（偽の名乗り、襲撃先、票の動かし方、夜の相談）を、人間側は名乗り出・推理・投票・狩人の守りを見る。投票の本当の理由（本人しか知らなかったもの）や夜の相談も明かしてよい。
+- 「光った人・惜しかった人」は名前を挙げて、それぞれ一言の理由。
+- 「${titles[5]}」は、${s.human ? `${who}の役職・投票・発言・名乗り（または名乗らなかったこと）を見て、良かった点と、次に活かせる点を1つずつ` : `探偵様の指名の早さと正しさを見て、どこで気づけたか、次にどこを見るとよいか`}。敬意を払いつつ、率直に。
+- 各項目は2〜5文。見出しの名前はそのまま使う。箇条書きにしたいときは、行頭に「・」を付けて改行で区切る。
 ${TERMS}（ただし今は終幕なので、配役を明かしてよい）
-返答は JSON だけ：{"lines": ["GMの台詞1", "GMの台詞2", "..."]}（4〜7行。各行は1〜3文）`;
+返答は JSON だけ：{"sections": [${titles.map(t => `{"title": "${t}", "text": "…"}`).join(', ')}], "closing": "最後にGMが${who}に掛ける一言（1〜2文）"}`;
   const user = `【結果】勝者：${{ village: '人間側', wolves: '人狼側', draw: '引き分け' }[s.winner]}
-【全員の役職と、ゲーム中にしたこと（正しい事実）】
+
+【材料：コードが整理した事実】
+${reviewMaterial(s)}
+
+【全員の役職と、ゲーム中に知っていたこと・したこと】
 ${roleCards(s)}
 
-【夜の記録】
+【本人しか知らなかったこと（投票の本当の理由、夜の相談、最後のメモ）】
 ${fullTruth(s)}
 
-【公開情報】
-${publicFacts(s)}`;
+【公開の会話（全日。長い台詞は詰めてある）】
+${fullPublicLog(s)}`;
   return [{ role: 'system', content: system }, { role: 'user', content: user }];
 }
 

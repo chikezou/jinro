@@ -769,7 +769,7 @@ await test('提案への反応：プレイヤーが提案すると、次の巡�
 
 await test('通信：返事の長さの上限を必ず付け、同時実行分の 402 を見分ける', async () => {
   const { maxTokens, readError } = await import('../js/ai.js');
-  ['speech', 'vote', 'night_wolves', 'gm', 'summary', 'greetings', 'aftertalk', 'director'].forEach(k => assert.ok(maxTokens(k) >= 3000 && maxTokens(k) <= 5000, k));
+  ['speech', 'vote', 'night_wolves', 'gm', 'summary', 'greetings', 'aftertalk', 'director'].forEach(k => assert.ok(maxTokens(k) >= 3000 && maxTokens(k) <= (k === 'summary' ? 9000 : 5000), k));
   const src = (await import('node:fs')).readFileSync(new URL('../js/ai.js', import.meta.url), 'utf8');
   assert.ok(src.includes('max_tokens: maxTokens(kind)'));
   const e = await readError(new Response(JSON.stringify({ error: { message: 'This request would exceed your available credits given your current in-flight requests.' } }), { status: 402 }));
@@ -1084,6 +1084,70 @@ await test('見立てのメモは保存され、AI には渡らない', async ()
   const other = g.s.ids.find(x => x !== HUMAN && x !== t);
   const all = [...P.speechMessages(g.s, other, { topic: 'x' }), ...P.voteMessages(g.s, other)].map(m => typeof m.content === 'string' ? m.content : JSON.stringify(m.content)).join('');
   assert.ok(!all.includes('guesses'));
+});
+
+await test('今日の決まり：賛成3人以上で決まり、反対が多ければ見送り、翌日には消える', async () => {
+  const P = await import('../js/prompts.js');
+  const { Game: G2 } = await import('../js/game.js');
+  const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(1) });
+  const g = new G2(ai, { storage: null, rng: E.makeRng(1) });
+  g.start(1, {});
+  const s = g.s; s.day = 1; s.phase = 'day';
+  const [a, b, c, d, e2] = s.ids;
+  g.trackProposal(a, { proposal: '今日はサイコロで投票する' }, '', 't');
+  assert.equal(s.pending.text, '今日はサイコロで投票する');
+  assert.ok(P.publicFacts(s).includes('まだ決まっていない提案'));
+  g.trackProposal(b, { agree: true }, '', 't');
+  g.trackProposal(b, { agree: true }, '', 't'); // 二重は数えない
+  assert.equal(s.rules.length, 0);
+  g.trackProposal(c, { agree: true }, '', 't');
+  assert.equal(s.rules.length, 1);
+  assert.equal(s.pending, null);
+  assert.ok(s.log.some(x => x.type === 'rule' && !x.rejected));
+  assert.ok(P.voteMessages(s, d)[0].content.includes('今日の決まり：「今日はサイコロで投票する」'));
+  assert.ok(P.voteMessages(s, d)[0].content.includes('target は "dice"'));
+  // 見送り
+  g.trackProposal(d, { proposal: '占い師2人を順に追放する' }, '', 't');
+  g.trackProposal(a, { agree: false }, '', 't');
+  g.trackProposal(b, { agree: false }, '', 't');
+  assert.equal(s.pending, null);
+  assert.ok(s.log.some(x => x.type === 'rule' && x.rejected));
+  // 翌日は投票に出ない
+  s.day = 2;
+  assert.ok(!P.voteMessages(s, d)[0].content.includes('今日の決まり：'));
+  // プレイヤーの賛否の読み取り
+  const { humanStance } = await import('../js/game.js');
+  assert.equal(humanStance('それでいこう'), true);
+  assert.equal(humanStance('それには反対です'), false);
+  assert.equal(humanStance('ユウトさんが怪しい'), null);
+});
+
+await test('対戦レビュー：材料・決まった見出し・表示用の形', async () => {
+  const P = await import('../js/prompts.js');
+  const { toReview } = await import('../js/game.js');
+  const { g } = await playHuman(4);
+  const s = g.s;
+  const mat = P.reviewMaterial(s);
+  assert.ok(mat.includes('■ 日ごとの流れ') && mat.includes('■ 一人ずつの投票') && mat.includes(`■ ${NM[HUMAN]}様`));
+  const m = P.summaryMessages(s);
+  P.REVIEW_TITLES(s).forEach(t => assert.ok(m[0].content.includes(t), t));
+  const rv = s.log.find(e => e.type === 'review');
+  assert.ok(rv && rv.sections.length === 6 && rv.sections[5].title === `${NM[HUMAN]}様への寸評`);
+  // 見出しが崩れていても決まった順にそろえる。古い形式も読む
+  const r2 = toReview(s, { sections: [{ title: '勝敗の分かれ目', text: 'b' }, { title: '総評', text: 'a' }], closing: 'c' });
+  assert.deepEqual(r2.sections.map(x => x.title), ['総評', '勝敗の分かれ目']);
+  assert.equal(toReview(s, { lines: ['x', 'y'] }).sections[0].text, 'x\ny');
+  assert.equal(toReview(s, {}), null);
+});
+
+await test('記録の書き出し：内訳つき、キーは含まない', async () => {
+  const { g } = await playHuman(5);
+  g.ai.settings.customKey = 'sk-secret-123';
+  const r = g.exportRecord({ version: 'v' });
+  const txt = JSON.stringify(r);
+  assert.ok(!txt.includes('sk-secret-123'));
+  assert.ok(r.usage.kindStats.speech.calls > 0 && r.calls.length > 0 && r.lastCallOfEachKind.speech.messages.length);
+  assert.ok(r.state.log.length > 10);
 });
 
 console.log(`\n${passed} passed`);
