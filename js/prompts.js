@@ -32,6 +32,8 @@ export function publicFacts(s) {
     mergedClaims(s).forEach(c => {
       const res = c.results.map(r => claimResult(c.role, r)).join('、');
       lines.push(`- ${c.day}日目 ${NAME[c.who]}が「${roleName(c.role)}」だと名乗った${res ? `。これまでに公表した結果（${c.lastDay}日目まで）：` + res : ''}`);
+      if (res && (c.role === 'seer' || c.role === 'medium'))
+        lines.push(`  └ 結果の読み方：${NAME[c.who]}が本物なら、結果はすべて能力で知った事実（${NAME[c.who]}が誰を疑っていたか・誰に投票したかとは関係ない）。偽者なら、結果は${NAME[c.who]}が選んだ作り事（仲間をかばう、人間に濡れ衣を着せる、狂人が当てずっぽうで言う）。結果を${NAME[c.who]}の「意見」として読まない`);
     });
   }
   // 名乗り出の整理（誰が何を名乗っているか、同じ役職を名乗る人がいるか）
@@ -86,6 +88,28 @@ export function derivedFacts(s) {
       } else {
         out.push(`- ${NAME[t]}：${roleName(role)}を名乗る人の結果が割れている（${ws.map(([x, w]) => `${NAME[x]}は「${w ? '人狼' : '人狼ではない'}」`).join('、')}）。どちらかが嘘をついている`);
       }
+    });
+  }
+  // 投票した相手を占った：疑った人を確かめるのは自然な流れ（矛盾ではない）
+  const seen = new Set();
+  s.claims.filter(c => c.role === 'seer').forEach(c => (c.results || []).forEach(r => {
+    const k = c.who + r.target;
+    if (seen.has(k)) return;
+    const v = s.votes.find(v => v.voter === c.who && v.target === r.target && v.day <= c.day);
+    if (!v) return;
+    seen.add(k);
+    out.push(`- 占い師を名乗る${NAME[c.who]}は、${v.day}日目に${NAME[r.target]}へ投票し、その後${NAME[r.target]}を占って「${r.wolf ? '人狼' : '人狼ではない'}」と報告した。疑った人を占って確かめるのは占い師の定番で、${r.wolf ? '疑いが当たっただけ' : '結果が「人狼ではない」でも矛盾ではない（本物なら疑いが晴れただけ）'}。この組み合わせを${NAME[c.who]}を疑う理由にしない`);
+  }));
+  // 最新の投票で1人だけ別の人に入れた人：投票は同時なので弱い手がかり
+  const lastD = Math.max(0, ...s.votes.filter(v => v.round === 1).map(v => v.day));
+  if (lastD) {
+    const vs = s.votes.filter(v => v.day === lastD && v.round === 1 && v.target);
+    const cnt = {};
+    vs.forEach(v => { cnt[v.target] = (cnt[v.target] || 0) + 1; });
+    const top = Math.max(0, ...Object.values(cnt));
+    if (top >= 3) vs.filter(v => cnt[v.target] === 1 && !v.dice).forEach(v => {
+      const claimed = s.claims.filter(c => c.who === v.voter && c.role !== 'villager').map(c => roleName(c.role));
+      out.push(`- ${lastD}日目、${NAME[v.voter]}は1人だけ${NAME[v.target]}に入れた。投票は同時で、他の人の票は見えないまま書くので、票が1人だけ違うのは弱い手がかりにすぎない${claimed.length ? `。${NAME[v.voter]}は${[...new Set(claimed)].join('・')}を名乗っているので、その目線（自分の結果、同じ役職を名乗る相手、誰を確かめたいか）で筋が通る票かを先に考える` : ''}`);
     });
   }
   s.claims.filter(c => c.role === 'guard').forEach(c => (c.results || []).filter(r => r.guarded).forEach(r => {
@@ -313,6 +337,7 @@ ${TERMS}
 - 提案への反応：誰かが進め方や作戦を提案したら、無視しない。賛成か反対かを、良い点と悪い点を比べて表明する。賛成が多ければ、その日は皆でその進め方に従う。皆への問いかけにも、自分の考えで答える。
 - ルールの確認：GMが皆の前でルールについて答えたことは、正しいルールとして受け入れる。誰かがルールを説明したら、話し手の立場（疑われているか、弁明か）と切り離して、上の「ルールの要点」と照らして正しいか確かめる。正しいルール説明を、それだけで怪しまない。疑うのは、その人の主張の中身（名乗った役職や結果が本当か）。ルールで意見が割れたら、GMに確認する（askGM）。
 - 繰り返さない：自分が前に言ったことや、皆がもう分かっている明白なこと（「ルールから言えること」や、自分視点の結論。たとえば「〇〇さんが私を人狼だと言ったが、私は人間なので〇〇さんは偽者」）は、皆の前で1回言えば十分。2回目からは言い直さず、その先（だから誰を疑うか、どう動くか、新しい論点）を話す。
+- 乗っかりすぎない：同じ疑いの理由（同じ出来事・同じ発言）がもう2人以上から出ているなら、新しい根拠がない限り重ねない。まだ誰も見ていない人や発言に目を向ける
 - 占い・霊媒の結果は、言った本人以外が繰り返さない（皆もう聞いている）。「〇〇さんは人狼ではなかったんですね」と言い直す代わりに、「それなら次はこうしよう」「だとすると〇〇さんが気になる」のように、結果を受けたその先を話す。
 - 話が同じところを回っていると感じたら、名乗り出を求める、投票先の候補を絞る、自分の投票先を表明する、などで前に進める。
 ${THEORY}

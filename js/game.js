@@ -473,6 +473,13 @@ export class Game {
     if (/(占い|霊媒|占った)[^。！？]{0,20}(根拠|証拠|理由を説明)|(根拠|証拠)[^。！？]{0,12}(占い|霊媒)の?結果/.test(speech)) {
       problems.push('占い・霊媒の結果は能力で知った事実で、推理ではありません。結果に根拠や証拠を求めないでください。疑うなら「その人が本物の占い師（霊媒師）かどうか」を、名乗ったタイミングや同じ役職を名乗る人の有無、前後の食い違いから疑ってください');
     }
+    // 占いの結果を占い師の「意見」として責める（疑って投票したのに人間と言う、など）
+    if (opinionSentences(speech).length) {
+      problems.push('占いの結果は占い師の意見ではありません。疑って投票した人を占って確かめるのは占い師の定番で、結果が「人狼ではない」でも矛盾ではありません（本物なら疑いが晴れただけ。偽者なら作り事なので、何を狙ったかを考える）。その点で責めるのはやめて、別の根拠で話してください');
+    }
+    // 同じ疑いの理由に、3人目以降が乗っからない
+    const pile = opt.mode === 'discussion' ? pileOnSentences(s, id, speech) : [];
+    if (pile.length) problems.push(`その疑いの理由（「${pile[0].slice(0, 30)}…」）は、もう2人以上が言っています。新しい根拠がなければ重ねず、まだ誰も見ていない人や発言に目を向けてください`);
     // ルールの誤解：人狼と狂人が互いを知っている前提の台詞（訂正している台詞は通す）
     // 自分が前に言ったこととほとんど同じ文を、言い直さない
     const again = repeatedSentences(s, id, speech);
@@ -498,6 +505,15 @@ export class Game {
       const kept = parts.filter(t => !again.includes(t.trim()));
       if (kept.join('').trim()) speech = kept.join('').trim();
       v = { ...v, problems: v.problems.filter(p => !p.includes('前にも言ったこと')) };
+    }
+    // 結果を意見として責める文・3人目の乗っかりは、その文だけ外す（残りがなければ採用しない）
+    for (const [key, find] of [['占い師の意見ではありません', t => opinionSentences(t)], ['もう2人以上が言っています', t => pileOnSentences(this.s, id, t)]]) {
+      if (!v.problems.some(p => p.includes(key))) continue;
+      const bad = find(speech);
+      const kept = speech.split(/(?<=[。！？])/).filter(t => !bad.includes(t.trim()));
+      if (!kept.join('').trim()) return { speech: '', claim: null };
+      speech = kept.join('').trim();
+      v = { ...v, problems: v.problems.filter(p => !p.includes(key)) };
     }
     // 結果の言い直しは、その一文だけ外す（残りがあれば）
     if (v.problems.some(p => p.includes('結果は皆もう聞いています'))) {
@@ -888,6 +904,39 @@ export function resolveSpeaker(v, s) {
 }
 
 // その人が前に言った文とほとんど同じ文を探す（文字の2文字組の重なりで比べる）
+// 占いの結果を占い師の意見として責める文（「疑って投票したのに人間と言う」「投票と占いが矛盾」など）
+export function opinionSentences(speech) {
+  return String(speech || '').split(/(?<=[。！？])/).map(x => x.trim()).filter(t =>
+    /(投票|票を|入れ(た|て)|疑って|疑い|怪しんで|怪しいと)/.test(t)
+    && /(占|人間|人狼ではな|白)/.test(t)
+    && /(のに|くせに|にもかかわらず|矛盾|辻褄|つじつま|おかしい|不自然|ちぐはぐ|一貫(し|性))/.test(t)
+    && !/(矛盾ではな|矛盾しな|おかしくな|不自然ではな|自然な)/.test(t));
+}
+
+// 今日すでに2人以上が言った疑いの理由と、ほとんど同じ文
+const SUSPECT_RE = /(怪し|疑|おかしい|不自然|矛盾|引っかか|気になる)/;
+const EVENT_RE = [['vote', /(投票|票|入れ(た|て|る))/], ['result', /(占|霊媒|結果)/], ['claim', /名乗/], ['silent', /(黙|口数|発言が少な)/], ['attitude', /(態度|様子|表情|焦|目をそら)/], ['words', /(発言|言って|言い方|話|言葉)/]];
+// 疑いの「中身」の目印：誰の名前が出ているか＋何の出来事か（言い回しが違っても同じ指摘を見分ける）
+function suspicionKey(t, ids) {
+  const names = ids.filter(x => t.includes(NAME[x])).sort();
+  const ev = (EVENT_RE.find(([, re]) => re.test(t)) || ['other'])[0];
+  return names.length ? names.join('+') + '/' + ev : '';
+}
+export function pileOnSentences(s, id, speech) {
+  const ids = E.idsOf(s);
+  const split = t => String(t || '').split(/(?<=[。！？])/).map(x => x.trim()).filter(x => x.length >= 12 && SUSPECT_RE.test(x));
+  const grams = t => { const g = new Set(); const x = t.replace(/[、。！？「」\s]/g, ''); for (let i = 0; i < x.length - 1; i++) g.add(x.slice(i, i + 2)); return g; };
+  const sim = (a, b) => { let n = 0; a.forEach(x => { if (b.has(x)) n++; }); return n / Math.max(1, Math.min(a.size, b.size)); };
+  const others = {};
+  s.log.filter(e => e.type === 'speech' && e.day === s.day && e.who !== id).forEach(e => {
+    (others[e.who] = others[e.who] || []).push(...split(e.text).map(t => ({ g: grams(t), k: suspicionKey(t, ids) })));
+  });
+  return split(speech).filter(t => {
+    const g = grams(t), k = suspicionKey(t, ids);
+    return Object.values(others).filter(list => list.some(b => (k && b.k === k) || sim(g, b.g) >= 0.6)).length >= 2;
+  });
+}
+
 export function repeatedSentences(s, id, speech) {
   const split = t => String(t || '').split(/(?<=[。！？])/).map(x => x.trim()).filter(x => x.length >= 12);
   const grams = t => { const g = new Set(); const x = t.replace(/[、。！？「」\s]/g, ''); for (let i = 0; i < x.length - 1; i++) g.add(x.slice(i, i + 2)); return g; };

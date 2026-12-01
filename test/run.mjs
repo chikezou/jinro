@@ -1161,4 +1161,28 @@ await test('話す長さ：一人ずつの癖があり、一律の上限では�
   assert.ok(m.includes('話す長さの癖：短く言い切る') && m.includes('毎回同じ長さにしない') && !m.includes('1〜3文、120字まで'));
 });
 
+await test('占いの結果を意見として責めない：読み方・投票した相手の占い・1人だけの票・乗っかり', async () => {
+  const P = await import('../js/prompts.js');
+  const { opinionSentences, pileOnSentences } = await import('../js/game.js');
+  const s = E.newGame(3);
+  s.day = 2; s.phase = 'day';
+  const [seer, gray, x, y, z] = s.ids;
+  // 1日目：皆が x に入れ、seer だけ gray に入れた
+  s.ids.forEach(v => s.votes.push({ day: 1, round: 1, voter: v, target: v === seer ? gray : (v === x ? y : x) }));
+  E.recordClaim(s, seer, { role: 'seer', results: [{ target: gray, wolf: false }] });
+  s.claims[s.claims.length - 1].day = 2;
+  const f = P.publicFacts(s);
+  assert.ok(f.includes('結果の読み方') && f.includes('「意見」として読まない'));
+  assert.ok(f.includes(`${NM[gray]}へ投票し、その後${NM[gray]}を占って`) && f.includes('矛盾ではない'));
+  assert.ok(f.includes(`${NM[seer]}は1人だけ${NM[gray]}に入れた`) && f.includes('その目線'));
+  assert.ok(opinionSentences('アヤさんはレンさんを疑って投票したのに、占ったら人間だなんて行動が矛盾しています。').length === 1);
+  assert.equal(opinionSentences('疑った人を占うのは自然な流れで、矛盾ではありません。').length, 0);
+  assert.equal(opinionSentences('レンさんが占いで人間と出たので、私は橘さんを疑います。').length, 0);
+  const t = `昨日の投票で${NM[seer]}さんだけが${NM[gray]}さんに入れたのは怪しいと思います。`;
+  s.log.push({ type: 'speech', day: 2, who: x, text: t }, { type: 'speech', day: 2, who: y, text: `${NM[seer]}さんだけ${NM[gray]}さんに投票していたのが、私も怪しいと思います。` });
+  assert.equal(pileOnSentences(s, z, `${NM[seer]}さんが1人だけ${NM[gray]}さんに入れたのは、やはり怪しいです。`).length, 1);
+  assert.equal(pileOnSentences(s, z, `${NM[x]}さんの昨日と今日の発言が食い違っていて、怪しいと思います。`).length, 0);
+  assert.ok((await import('../js/data.js')).THEORY.includes('20. 票と占いの読み方'));
+});
+
 console.log(`\n${passed} passed`);
