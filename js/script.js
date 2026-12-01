@@ -1,4 +1,4 @@
-// AI を使わない固定の場面（プロローグ・朝・投票結果・種明かし）。
+// AI を使わない固定の場面（プロローグ・朝・投票結果・舞台裏の入口）。
 // 呼び出し回数を減らし、秘密の漏れや設定のずれを防ぐ。
 
 import { NAME, PLAYERS, EXTRAS, ROLES, HUMAN, addressOf } from './data.js';
@@ -108,37 +108,6 @@ export function endingLines(s, det) {
   ];
 }
 
-// greet: [{who, text}]（AI が作ったあいさつ）。渡されなければ固定の台詞を使う
-export function revealLines(firstTime = true, greet = null) {
-  const L = [
-    n('GMがぱん、と手を叩いた。広間の照明が一斉に明るくなる。奥の扉が開き、館を去ったはずの人々が、笑顔で次々と戻ってきた。門の前で倒れていたハヤカワも、頭をかきながらその中にいる。'),
-  ];
-  if (firstTime) {
-    L.push(g('探偵様、驚かせてしまい申し訳ございません。種明かしをいたしましょう。'));
-    L.push(g('まず、ここにいる参加者は全員、私が集めた俳優でございます。'));
-    L.push(g('次に、ハヤカワ様も、夜に襲われた方も、館を去った方も、どなたも亡くなってはおりません。'));
-    L.push(g('そしてこの館の人狼ゲームは、探偵様の観察眼を見定めるために、私が用意した舞台でございました。'));
-  } else {
-    L.push(g('探偵様、ご存じのとおり、全員が俳優で、どなたも亡くなってはおりません。探偵様の観察眼を見定める舞台でございました。'));
-  }
-  const hello = {
-    hayakawa: 'いやー、寒かった！　出番は最初だけなのに、ギャラはみんなと同じなんですよ。',
-    kuroda: '探偵さん、最後まで見届けてくださってありがとうございました。',
-    misaki: '私、途中でセリフ飛びそうになっちゃって……えへへ。',
-    ren: 'どうでした？　俺、けっこう怪しく見えたでしょ。',
-    aya: 'お疲れさまでした。見ていて、ハラハラされたでしょう？',
-    todo: 'いやあ、ユイ役の子が泣きそうな顔するもんだから、本気で守りたくなっちゃってね。',
-    yuto: '先輩方に混ざって、すごく勉強になりました。',
-    yui: '藤堂さん、ほんとのお父さんみたいだった！　探偵さん、楽しかったです。',
-    tachibana: '弁護士役、ちゃんと賢そうに見えてました？',
-    ishida: 'いやはや、門の前で倒れる練習、ハヤカワさんは三回もやり直したんですよ。',
-  };
-  const said = new Set();
-  (greet || []).forEach(x => { if (hello[x.who] && !said.has(x.who)) { said.add(x.who); L.push({ ...sp(x.who, x.text), face: x.face || 'smile' }); } });
-  Object.entries(hello).forEach(([id, t]) => { if (!said.has(id)) L.push({ ...sp(id, t), face: 'smile' }); });
-  L.push(g('では感想戦といたしましょう。探偵様、誰に何をお尋ねになっても構いません。何なりとお尋ねください。'));
-  return L;
-}
 
 export const EXTRA_SPEAKERS = ['hayakawa', 'gm'];
 export { EXTRAS };
@@ -238,44 +207,31 @@ export function endingLinesPlayer(s) {
   ];
 }
 
-const HELLO = {
-  kuroda: '最後まで付き合ってくださって、ありがとうございました。',
-  misaki: '私、途中でセリフ飛びそうになっちゃって……えへへ。',
-  ren: 'どうでした？　俺、けっこう怪しく見えたでしょ。',
-  aya: 'お疲れさまでした。ハラハラされたでしょう？',
-  todo: 'いやあ、ユイ役の子が泣きそうな顔するもんだから、本気で守りたくなっちゃってね。',
-  yuto: '本物の参加者がいると、こっちも緊張しました。',
-  yui: '藤堂さん、ほんとのお父さんみたいだった！　楽しかったです。',
-  tachibana: '弁護士役、ちゃんと賢そうに見えてました？',
-  ishida: 'いやはや、年寄りにはなかなか骨の折れる舞台でしたな。',
-};
-const FALLEN = {
-  kuroda: '門の前で倒れるの、スーツが汚れないか気が気じゃなかったですよ。',
-  misaki: '出番、最初だけでした！　外、本当に寒かったです〜。',
-  ren: 'いやー寒かった！　出番は最初だけなのに、ギャラはみんなと同じなんですよ。',
-  yuto: '倒れてる間、笑いをこらえるのが一番大変でした。',
-  tachibana: '倒れ方、リアルでした？　三回練習したんです。',
-  ishida: 'この歳で石畳に寝そべるのは、なかなか堪えましたな。',
-};
 
-export function revealLinesPlayer(s, firstTime = true, greet = null) {
-  const lv = s.leaver;
-  const L = [
-    n(`GMがぱん、と手を叩いた。広間の照明が一斉に明るくなる。奥の扉が開き、館を去ったはずの人々が、笑顔で次々と戻ってきた。門の前で倒れていた${NAME[lv]}も、照れくさそうにその中にいる。`),
-  ];
-  if (firstTime) {
-    L.push(g(`${NAME[HUMAN]}様、驚かせてしまい申し訳ございません。種明かしをいたしましょう。`));
-    L.push(g(`まず、${NAME[HUMAN]}様以外の参加者は全員、私が集めた俳優でございます。`));
-    L.push(g(`次に、${NAME[lv]}様も、夜に襲われた方も、館を去った方も、どなたも亡くなってはおりません。`));
-    L.push(g(`そしてこの館の人狼ゲームは、${NAME[HUMAN]}様がこの極限の場でどう考え、どう振る舞われるかを拝見するために、私が用意した舞台でございました。`));
+// 舞台裏の入口。初回プレイなら、GMが「皆さん俳優でした」と種明かしをする（一度だけ）。
+// ended：事件が終わってから舞台裏に来た／already：プレイヤーは先に舞台裏にいた
+export function backstageIntro(s, { firstTime = true, ended = false, explained = false, already = false } = {}) {
+  const you = s.human ? `${NAME[HUMAN]}様` : '探偵様';
+  const lv = s.leaver || 'hayakawa';
+  const L = [];
+  if (already) {
+    L.push(n('モニターの中で照明が一斉に明るくなり、広間に残っていた人々も、笑いながら舞台裏へ入ってきた。'));
+  } else if (ended) {
+    L.push(n(`GMがぱん、と手を叩いた。広間の照明が一斉に明るくなる。${s.human ? 'あなた' : '探偵'}は館の奥の扉へと案内された。その先は、照明と機材の並ぶ舞台裏だった。門の前で倒れていたはずの${NAME[lv]}も、館を去った人々も、笑顔でそこにいる。`));
   } else {
-    L.push(g(`${NAME[HUMAN]}様、ご存じのとおり、ほかの皆様は俳優で、どなたも亡くなってはおりません。`));
+    L.push(n(`あなたは広間を出され、館の奥の扉の先へ案内された。そこは、照明と機材の並ぶ舞台裏だった。モニターには広間が映り、門の前で倒れていたはずの${NAME[lv]}と、先に退場した人たちが、くつろいだ様子で画面を見ている。`));
   }
-  const order = [lv, ...s.ids.filter(id => id !== HUMAN)];
-  const fixed = id => (id === lv ? FALLEN[id] : HELLO[id]);
-  const said = new Set();
-  (greet || []).forEach(x => { if (order.includes(x.who) && !said.has(x.who)) { said.add(x.who); L.push({ ...sp(x.who, x.text), face: x.face || 'smile' }); } });
-  order.forEach(id => { if (!said.has(id)) L.push({ ...sp(id, fixed(id)), face: 'smile' }); });
-  L.push(g(`では感想戦といたしましょう。${NAME[HUMAN]}様、誰に何をお尋ねになっても構いません。`));
+  if (!explained) {
+    if (firstTime) {
+      L.push(g(`${you}、驚かせてしまい申し訳ございません。種明かしをいたしましょう。`));
+      L.push(g(s.human ? `まず、${NAME[HUMAN]}様以外の参加者は全員、私が集めた俳優でございます。` : 'まず、ここにいる参加者は全員、私が集めた俳優でございます。'));
+      L.push(g(`次に、${NAME[lv]}様も、夜に襲われた方も、館を去った方も、どなたも亡くなってはおりません。`));
+      L.push(g(s.human ? `この館の人狼ゲームは、${NAME[HUMAN]}様がこの極限の場でどう考え、どう振る舞われるかを拝見するために、私が用意した舞台でございました。` : 'この館の人狼ゲームは、探偵様の観察眼を見定めるために、私が用意した舞台でございました。'));
+    } else {
+      L.push(g(`${you}、ご存じのとおり、皆様は俳優で、どなたも亡くなってはおりません。`));
+    }
+  }
+  if (ended) L.push(g(`ここからは舞台裏でございます。${you}、誰に何をお尋ねになっても構いません。`));
+  else L.push(g('ここでは、退場された皆様と一緒に、残りのゲームをご覧いただけます。皆様の役職もお見せいたします。こちらの声は広間には届きませんので、どうぞご自由にお話しください。'));
   return L;
 }

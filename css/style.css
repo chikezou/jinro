@@ -138,3 +138,9 @@ label { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .rv-t { font-weight: 700; margin: 10px 0 2px; color: var(--acc, #c9a45c); }
 .rv-p { margin: 2px 0; line-height: 1.7; }
 button.small { font-size: 12px; padding: 3px 10px; margin-top: 6px; }
+
+.msg.bs { opacity: .92; }
+.msg.bs .bub { background: #1d2430; border: 1px dashed #4a5a72; }
+.msg.bs .av { filter: grayscale(.5) brightness(.85); }
+.nar.bs { color: #8fa3bf; font-style: italic; }
+.bstag { margin-left: 8px; font-size: 10px; padding: 1px 6px; border-radius: 8px; background: #2c3a50; color: #a9bcd8; letter-spacing: .05em; }

@@ -240,7 +240,7 @@ export function prepareMessages(messages, model) {
 
 // 呼び出しの種類ごとの返事の長さの上限（考える系のモデルの思考分も含めて余裕を持たせる）
 export function maxTokens(kind) {
-  return { summary: 9000, greetings: 5000, aftertalk: 4000 }[kind] || 3000;
+  return { summary: 9000, aftertalk: 4000, backstage_replay: 5000 }[kind] || 3000;
 }
 
 export function parseJSON(text) {

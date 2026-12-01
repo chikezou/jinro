@@ -149,7 +149,7 @@ await test('情報の分離：人物ごとの呼び出しに他人の秘密が�
     const s = g.s;
     for (const c of g.calls) {
       const text = c.messages.map(m => m.content).join('\n');
-      if (['summary', 'aftertalk', 'greetings'].includes(c.kind)) continue;
+      if (['summary', 'aftertalk', 'backstage', 'backstage_replay'].includes(c.kind)) continue;
       assert.ok(!text.includes('配役：'), `${c.kind} に配役が入っている`);
       if (c.kind === 'director' || c.kind === 'gm') {
         assert.ok(!text.includes('あなたの役職'), `${c.kind} に役職が入っている`);
@@ -305,7 +305,7 @@ await test('参加モード：人間を自動で動かして300ゲームを最�
     const { g } = await playHuman(seed);
     assert.ok(g.s.revealed, `seed ${seed} が終わらない`);
     const r = g.s.roles[HUMAN]; roles[r] = (roles[r] || 0) + 1;
-    assert.ok(g.s.log.some(e => e.tag === '種明かし' && e.who === g.s.leaver));
+    assert.ok(g.s.log.some(e => e.tag === '舞台裏') && g.s.backstage && g.s.backstage.ended);
   }
   console.log('     人間の役職の内訳:', roles);
 });
@@ -316,7 +316,7 @@ await test('参加モード：AI の呼び出しに人間の秘密が入らな�
     const s = g.s;
     const hr = s.roles[HUMAN];
     for (const c of g.calls) {
-      if (['summary', 'aftertalk', 'greetings'].includes(c.kind)) continue;
+      if (['summary', 'aftertalk', 'backstage', 'backstage_replay'].includes(c.kind)) continue;
       const text = c.messages.map(m => m.content).join('\n');
       assert.ok(!text.includes('配役：'));
       if (c.kind === 'night_wolves') continue; // 人狼の相談は仲間（人間）が人狼だと知ってよい
@@ -542,23 +542,94 @@ await test('結果報告：名乗った後の報告では「私は占い師で�
 });
 
 
-await test('種明かしのあいさつ：AI が作った台詞を使い、抜けた人は固定の台詞で埋めて全員が1回ずつ話す', async () => {
-  const P = await import('../js/prompts.js');
-  for (const mode of ['player', 'detective']) {
-    for (let seed = 1; seed <= 20; seed++) {
+await test('舞台裏：種明かしは初回プレイのときだけ1回。退場したらリアルタイムで話せ、本編のAIには漏れない', async () => {
+  let died = 0, survived = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const { g } = await playHuman(seed);
+    if (g.bsRunning) await g.bsRunning;
+    const s = g.s;
+    const explain = s.log.filter(e => /種明かしをいたしましょう/.test(e.text || ''));
+    assert.equal(explain.length, 1, `seed ${seed}`);
+    if (s.backstage.joined) {
+      died++;
+      // 退場した時点で舞台裏に入り、そこで種明かし
+      const j = s.log.findIndex(e => /種明かしをいたしましょう/.test(e.text || ''));
+      assert.equal(s.log[j].type, 'backstage');
+      assert.ok(s.log.some((e, i) => i > j && e.type === 'backstage' && e.who !== 'gm' && e.who !== 'narr'), '舞台裏の反応がない');
+    } else survived++;
+    // 舞台裏の台詞は本編の AI 呼び出しに入らない
+    const bsTexts = s.log.filter(e => e.type === 'backstage' && e.who !== 'narr').map(e => e.text.slice(0, 20));
+    for (const c of g.calls) {
+      if (['summary', 'aftertalk', 'backstage', 'backstage_replay'].includes(c.kind)) continue;
+      const text = c.messages.map(m => typeof m.content === 'string' ? m.content : JSON.stringify(m.content)).join('\n');
+      bsTexts.forEach(t => assert.ok(!text.includes(t), `${c.kind} に舞台裏の台詞`));
+      assert.ok(!text.includes('俳優でございます'), `${c.kind} に種明かし`);
+    }
+  }
+  assert.ok(died > 3 && survived > 3, `${died}/${survived}`);
+});
+
+await test('舞台裏：退場中にプレイヤーが話すと、退場した人が答える（本編の途中でも）', async () => {
+  for (let seed = 1; seed <= 60; seed++) {
+    const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(seed) });
+    const g = new Game(ai, { storage: null, rng: E.makeRng(seed) });
+    g.start(seed, { mode: 'player', name: 'ケン', intro: 'ケンです。', leaver: 'ren' });
+    await g.night0(); await g.morning();
+    // プレイヤーを追放した形にして舞台裏へ
+    g.s.status[HUMAN] = { state: 'exiled', day: 1 };
+    g.enterBackstage();
+    assert.ok(g.bsLive());
+    assert.ok(g.backstageSay('レンさん、出番お疲れさま'));
+    await g.bsRunning;
+    const last = g.s.log.filter(e => e.type === 'backstage').slice(-3);
+    assert.ok(last.some(e => e.who === 'ren'), '退場者が答えていない');
+    assert.ok(g.s.log.filter(e => e.type === 'backstage').every(e => ['gm', 'narr', HUMAN, 'ren'].includes(e.who)));
+    const c = g.calls.filter(x => x.kind === 'backstage').pop();
+    assert.ok(c.messages[1].content.includes('ケンさん「レンさん、出番お疲れさま」'));
+    // 次の発言の指示には入らない
+    const m = (await import('../js/prompts.js')).speechMessages(g.s, E.alive(g.s).find(x => x !== HUMAN), { topic: 'x' }).map(x => x.content).join('');
+    assert.ok(!m.includes('出番お疲れさま'));
+    return;
+  }
+});
+
+await test('舞台裏を見る：退場していた人だけが、その時点より後に差し込まれ、表示を切り替えられる', async () => {
+  for (const mode of ['detective', 'player']) {
+    for (let seed = 1; seed <= 15; seed++) {
       const { g } = mode === 'player' ? await playHuman(seed) : { g: await playOne(seed) };
+      if (g.bsRunning) await g.bsRunning;
       const s = g.s;
-      const greet = s.log.filter(e => e.tag === '種明かし' && e.type === 'speech');
-      const actors = P.greetingActors(s);
-      assert.deepEqual([...greet.map(e => e.who)].sort(), [...actors].sort(), `${mode} seed ${seed}`);
-      assert.ok(greet.some(e => e.text.includes('（ダミー）')), 'AI のあいさつが使われていない');
-      assert.ok(greet.some(e => !e.text.includes('（ダミー）')), '抜けた人が埋められていない');
-      const m = P.greetingMessages(s)[0].content;
-      assert.ok(m.includes('俳優としての話') && m.includes('ゲームの話') && m.includes('役職は【'));
+      const before = s.log.length;
+      await g.replayBackstage();
+      const ins = s.log.map((e, i) => ({ e, i })).filter(x => x.e.replay);
+      assert.ok(ins.length > 0, `${mode} ${seed}: 差し込みがない`);
+      assert.equal(s.log.length, before + ins.length);
+      ins.forEach(({ e, i }) => {
+        assert.ok(!e.text.includes('範囲外'));
+        if (e.who === (s.leaver || 'hayakawa')) return;
+        const st = s.status[e.who];
+        assert.ok(st.state !== 'alive', '生きている人が舞台裏で話している');
+        // 追放された日なら、退場のあとに差し込まれている
+        if (st.state === 'exiled' && st.day === e.day) assert.ok(s.log.slice(0, i).some(x => x.exit === e.who), '退場の前に話している');
+        assert.ok(st.day <= e.day, '退場より前の日に話している');
+        if (s.backstage && s.backstage.joinIndex != null) assert.ok(i < s.backstage.joinIndex, 'リアルタイムの舞台裏と重なっている');
+      });
+      g.toggleBackstage(); assert.equal(s.bsHide, true); g.toggleBackstage();
     }
   }
 });
 
+await test('舞台裏：初回プレイでなければ種明かしはしない', async () => {
+  const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(3) });
+  const g = new Game(ai, { storage: null, rng: E.makeRng(3) });
+  g.firstTime = false;
+  g.start(3, {});
+  let guard = 0;
+  while (guard++ < 200 && !g.s.revealed) { const a = g.actions(); if (a[0] === 'night0') await g.night0(); else if (a[0] === 'morning') await g.morning(); else if (a.includes('talk')) { if (g.s.talks < 2) await g.talk(); else await g.vote(); } else if (a[0] === 'vote') await g.vote(); else if (a[0] === 'night') await g.night(); else if (a[0] === 'reveal') await g.reveal(); else break; }
+  assert.ok(g.s.revealed);
+  assert.ok(!g.s.log.some(e => /種明かしをいたしましょう/.test(e.text || '')));
+  assert.ok(g.s.log.some(e => /ご存じのとおり/.test(e.text || '')));
+});
 
 await test('表情：発言には必ず7種類のどれかが付き、仕草からも推測できる。全員の似顔絵が描ける', async () => {
   const { FACES, faceFromGesture, portraitSVG } = await import('../js/portraits.js');
@@ -671,7 +742,7 @@ await test('あなただけの表示：初夜に役職、毎朝の結果が物�
     assert.ok(priv[0] && priv[0].role === s.roles[HUMAN] && priv[0].tag === '初夜');
     if (s.roles[HUMAN] === 'seer') assert.ok(priv.some(e => e.text.startsWith('占いの結果')));
     for (const c of g.calls) {
-      if (['summary', 'aftertalk', 'greetings'].includes(c.kind)) continue;
+      if (['summary', 'aftertalk', 'backstage', 'backstage_replay'].includes(c.kind)) continue;
       const text = c.messages.map(m => m.content).join('\n');
       priv.forEach(e => e.text.split('\n').forEach(line => assert.ok(!text.includes(line), `${c.kind} に「${line}」が入っている`)));
     }
@@ -896,7 +967,7 @@ await test('人狼の相談：夜にささやくと仲間が答えて提案を�
     g.submitNight(s.await.suggestion);
     await g.morning();
     for (const c of g.calls) {
-      if (['summary', 'aftertalk', 'greetings'].includes(c.kind)) continue;
+      if (['summary', 'aftertalk', 'backstage', 'backstage_replay'].includes(c.kind)) continue;
       const text = c.messages.map(m => m.content).join('\n');
       const me = PLAYERS.find(p => text.includes(`あなたは${p.name}（`));
       if (me && me.id === partner) continue;

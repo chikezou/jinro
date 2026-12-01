@@ -128,7 +128,15 @@ export function makeDummy(seed = 7, { errorRate = 0.15 } = {}) {
       const t = ['総評', '勝敗の分かれ目', '人狼側の好手と悪手', '人間側の好手と悪手', '光った人・惜しかった人'];
       return { sections: [...t.map(x => ({ title: x, text: `（ダミー）${x}です。1日目の投票が流れを決めました。\n・二行目の箇条書き` })), { title: meta.state && meta.state.human ? `${meta.state.human.name}様への寸評` : '探偵様への寸評', text: '（ダミー）寸評です。' }], closing: '（ダミー）またのお越しを。' };
     }
-    if (kind === 'greetings') return { lines: (meta.actors || []).filter((_, i) => i % 4 !== 3).map((id, i) => ({ who: i % 2 ? NAME[id] : id, text: `（ダミー）${NAME[id]}のあいさつ${i % 2 ? '：ゲームの話' : '：演技の話'}` })) };
+    if (kind === 'backstage') {
+      const sp = meta.speakers || [];
+      return { lines: sp.slice(0, meta.said ? 2 : 1).map((id, k) => ({ who: k % 2 ? NAME[id] : id, text: meta.said ? `（ダミー）${NAME[id]}です。そうですね、舞台裏から見るとよく分かります。` : '（ダミー）おっと、そう来たか！', face: 'surprised' })) };
+    }
+    if (kind === 'backstage_replay') {
+      const sp = meta.speakers || [];
+      const at = [...(meta.stars || []), 1, Math.max(1, meta.n || 1)];
+      return { lines: at.flatMap((a, k) => sp.filter(x => x.from <= a).slice(0, 1).map(x => ({ after: a, who: k % 2 ? NAME[x.id] : x.id, text: `（ダミー）${a}番のあとの舞台裏の一言。`, face: 'smile' }))).concat([{ after: 999, who: sp[0] && sp[0].id, text: '範囲外' }]) };
+    }
     if (kind === 'aftertalk') return { lines: [{ who: 'ishida', text: '（ダミー）いやあ、あの場面は私も迷いましたよ。' }] };
     return {};
   };

@@ -82,7 +82,138 @@ export class Game {
     entries.forEach(e => this.s.log.push({ day: this.s.day, tag: tag || P.phaseLabel(this.s), ...e }));
     this.save();
     this.onUpdate();
+    // プレイヤーが舞台裏にいる間：名乗り出や結果の報告に、舞台裏が反応する
+    if (this.bsLive()) entries.filter(e => e.type === 'claim').forEach(e => {
+      const res = (e.report ? e.fresh : e.results) || [];
+      const real = this.s.roles[e.who] === e.role ? '本物' : `偽者（本当は${ROLES[this.s.roles[e.who]]}）`;
+      const wolfHit = res.filter(r => r.wolf).map(r => NAME[r.target]);
+      if (!e.report || wolfHit.length) this.bsEvent(`${NAME[e.who]}が${ROLES[e.role]}を${e.report ? '名乗って結果を報告' : '名乗り出た'}（${real}）${res.length ? '。結果：' + res.map(r => e.role === 'guard' ? NAME[r.target] + 'を守った' : `${NAME[r.target]}は${r.wolf ? '人狼' : '人狼ではない'}`).join('、') : ''}`);
+    });
   }
+
+  // ---------- 舞台裏 ----------
+  // プレイヤーが退場していて、事件がまだ続いている
+  bsLive() { const s = this.s; return !!(s && this.isPlayer && s.backstage && s.backstage.joined && !s.backstage.ended && s.winner === 'none'); }
+  // 舞台裏にいる人（プロローグで出ていった人と、退場したAI）
+  bsSpeakers() {
+    const s = this.s;
+    return [s.leaver || 'hayakawa', ...E.idsOf(s).filter(x => x !== HUMAN && s.status[x].state !== 'alive')];
+  }
+  enterBackstage() {
+    const s = this.s;
+    if (!this.isPlayer || (s.backstage && s.backstage.joined)) return;
+    const firstTime = this.firstTime !== false;
+    s.backstage = { joined: s.day, joinIndex: s.log.length, explained: true };
+    this.header('舞台裏');
+    this.push(S.backstageIntro(s, { firstTime }).map(e => ({ type: 'backstage', who: e.type === 'gm' ? 'gm' : 'narr', text: e.text, face: e.face })), '舞台裏');
+    this.bsEvent(`${NAME[HUMAN]}さん（本当は${ROLES[s.roles[HUMAN]]}）が退場して、舞台裏にやって来た。迎えてあげる`);
+  }
+  // 舞台裏でプレイヤーが話す（本編の進行中でも話せる）
+  backstageSay(text) {
+    const t = String(text || '').trim().slice(0, 300);
+    if (!t || !this.bsLive()) return false;
+    this.push([{ type: 'backstage', who: HUMAN, text: t }], '舞台裏');
+    this.bsQueue(null, t);
+    return true;
+  }
+  bsEvent(event) { if (this.bsLive()) this.bsQueue(event, null); }
+  // 舞台裏の呼び出しは本編と並行して1つずつ。待っている出来事はまとめる
+  bsQueue(event, said) {
+    this.bsPending = this.bsPending || [];
+    this.bsPending.push({ event, said });
+    if (this.bsRunning) return;
+    this.bsRunning = (async () => {
+      while (this.bsPending.length && this.bsLive()) {
+        const items = this.bsPending.splice(0);
+        const saidItem = items.filter(x => x.said).pop();
+        const events = items.filter(x => x.event).map(x => x.event);
+        try { await this.bsCall(saidItem ? saidItem.said : null, events.join('／')); } catch (e) { console.warn('舞台裏', e); }
+      }
+      this.bsRunning = null;
+      this.onUpdate();
+    })();
+  }
+  async bsCall(said, event) {
+    const s = this.s;
+    const speakers = this.bsSpeakers();
+    const history = s.log.filter(e => e.type === 'backstage' && !e.replay && e.who !== 'narr').slice(-12)
+      .map(e => `${e.who === HUMAN ? NAME[HUMAN] + 'さん' : NAME[e.who] || 'GM'}「${e.text}」`).join('\n');
+    this.bsWaiting = true; this.onUpdate();
+    const o = await this.ai.json('backstage', P.backstageLiveMessages(s, { speakers, event, said, history }), { kind: 'backstage', speakers, said, event });
+    this.bsWaiting = false;
+    if (!this.bsLive() && !(s.backstage && s.backstage.joined)) return;
+    const lines = (o && Array.isArray(o.lines) ? o.lines : []).filter(l => l && l.text).slice(0, 3)
+      .map(l => ({ type: 'backstage', who: resolveSpeaker(l.who || l.name, s), text: cleanLine(l.text), face: FACES.includes(l.face) ? l.face : 'normal' }))
+      .filter(l => speakers.includes(l.who));
+    if (lines.length) this.push(lines, '舞台裏');
+  }
+
+  // 事件後に「舞台裏を見る」：日ごとに、退場していた人たちの台詞を作って会話の間に差し込む
+  replayBackstage() {
+    return this.run(async () => {
+      const s = this.s;
+      if (s.backstageReplay) return;
+      const stop = s.backstage && s.backstage.joinIndex != null ? s.backstage.joinIndex : s.log.length;
+      const days = [...new Set(s.log.slice(0, stop).filter(e => e.day >= 1 && ['speech', 'gm', 'narration', 'claim', 'rule'].includes(e.type) && !['エピローグ', '対戦レビュー', '舞台裏', '事件終了'].includes(e.tag)).map(e => e.day))];
+      const jobs = days.map(d => () => this.replayDay(d, stop));
+      const inserts = (await this.pool(jobs)).flat();
+      inserts.sort((a, b) => b.at - a.at || b.k - a.k).forEach(x => s.log.splice(x.at + 1, 0, x.entry));
+      s.backstageReplay = true;
+      s.bsHide = false;
+      if (s.backstage && s.backstage.joinIndex != null) s.backstage.joinIndex += inserts.length;
+    });
+  }
+  async replayDay(d, stop) {
+    const s = this.s;
+    const idx = [];
+    s.log.forEach((e, i) => {
+      if (i >= stop || e.day !== d || !['speech', 'gm', 'narration', 'claim', 'rule'].includes(e.type)) return;
+      if (['エピローグ', '対戦レビュー', '舞台裏', '事件終了'].includes(e.tag)) return;
+      idx.push(i);
+    });
+    if (!idx.length) return [];
+    // その時点で退場している人
+    const exitAt = {};
+    E.idsOf(s).filter(x => x !== HUMAN).forEach(x => {
+      const st = s.status[x];
+      if (st.state === 'killed' && st.day <= d) exitAt[x] = 1;
+      if (st.state === 'exiled' && st.day < d) exitAt[x] = 1;
+      if (st.state === 'exiled' && st.day === d) {
+        const k = idx.findIndex(i => s.log[i].exit === x);
+        exitAt[x] = k >= 0 ? k + 2 : null;
+      }
+    });
+    const fell = s.leaver || 'hayakawa';
+    const speakers = [{ id: fell, from: 1 }, ...Object.entries(exitAt).filter(([, f]) => f).map(([id, from]) => ({ id, from }))];
+    const lines = idx.map((i, k) => {
+      const e = s.log[i];
+      const star = isBigEvent(s, e) ? '★' : '';
+      const body = e.type === 'speech' ? `${NAME[e.who]}「${e.text}」`
+        : e.type === 'gm' ? `GM「${e.text}」`
+        : e.type === 'narration' ? `（${e.text}）`
+        : e.type === 'claim' ? `（${NAME[e.who]}が${ROLES[e.role]}を${e.report ? '名乗って結果を報告' : '名乗り出た'}${(e.report ? e.fresh : e.results || []).length ? '：' + (e.report ? e.fresh : e.results).map(r => e.role === 'guard' ? NAME[r.target] + 'を守った' : `${NAME[r.target]}は${r.wolf ? '人狼' : '人狼ではない'}`).join('、') : ''}）`
+        : `（皆で決めた：「${e.text}」）`;
+      return `${star}${k + 1}. ${String(body).replace(/\s+/g, ' ').slice(0, 160)}`;
+    });
+    const maxLines = Math.min(12, 3 + speakers.length * 3);
+    const o = await this.ai.json('backstage_replay', P.backstageReplayMessages(s, d, lines.join('\n'), speakers, maxLines), { kind: 'backstage_replay', speakers, n: idx.length, stars: lines.map((l, k) => l.startsWith('★') ? k + 1 : 0).filter(Boolean) });
+    const ok = new Map(speakers.map(x => [x.id, x.from]));
+    return (o && Array.isArray(o.lines) ? o.lines : []).slice(0, maxLines + 2).map((l, k) => {
+      const who = resolveSpeaker(l && (l.who || l.name), s);
+      const after = Math.round(Number(l && l.after));
+      if (!l || !l.text || !ok.has(who) || !(after >= ok.get(who) && after <= idx.length)) return null;
+      return { at: idx[after - 1], k, entry: { day: d, tag: '舞台裏', type: 'backstage', replay: true, who, text: cleanLine(l.text), face: FACES.includes(l.face) ? l.face : 'normal' } };
+    }).filter(Boolean);
+  }
+  // 同時に呼ぶ数を守って、ジョブを順に走らせる
+  async pool(jobs) {
+    const out = new Array(jobs.length);
+    let next = 0;
+    const n = Math.max(1, Math.min(this.concurrency(), jobs.length));
+    await Promise.all(Array.from({ length: n }, async () => { while (next < jobs.length) { const i = next++; out[i] = await jobs[i](); } }));
+    return out;
+  }
+  toggleBackstage() { if (this.s) { this.s.bsHide = !this.s.bsHide; this.save(); this.onUpdate(); } }
   header(text) { this.push([{ type: 'system', text }]); }
 
   async run(fn) {
@@ -146,6 +277,8 @@ export class Game {
       const pr = this.privateMorning();
       if (pr) this.push([pr], `${s.day}日目・朝`);
       if (s.winner !== 'none') this.header('事件終了');
+      else if (this.isPlayer && r.killed === HUMAN) this.enterBackstage();
+      else if (!first) this.bsEvent(r.killed ? `朝、${NAME[r.killed]}（本当は${ROLES[s.roles[r.killed]]}）が襲われて死んでいた` : '朝、誰も死んでいなかった（狩人が襲撃を防いだ）');
     });
   }
 
@@ -608,7 +741,8 @@ export class Game {
       } else if (r.kind === 'exile') {
         // 追放者は status 上もう生存していないが、最後の言葉だけは言わせる
         await this.speak(r.target, { mode: 'last_words' }, tag);
-        this.push(S.exitLine(r.target), tag);
+        this.push(S.exitLine(r.target).map(e => ({ ...e, exit: r.target })), tag);
+        this.bsEvent(`${NAME[r.target]}（本当は${ROLES[s.roles[r.target]]}）が投票で追放された`);
         if (s.winner !== 'none') this.header('事件終了');
       } else if (r.kind === 'runoff') {
         this.header(`${s.day}日目・決選投票`);
@@ -688,8 +822,9 @@ export class Game {
     const t = String(text || '').trim().slice(0, 300);
     if (t) this.push([{ type: 'speech', who: HUMAN, text: t }], tag);
     s.await = null;
-    this.push(S.exitLine(HUMAN), tag);
+    this.push(S.exitLine(HUMAN).map(e => ({ ...e, exit: HUMAN })), tag);
     if (s.winner !== 'none') this.header('事件終了');
+    else this.enterBackstage();
   }
 
   // 夜
@@ -842,19 +977,12 @@ export class Game {
         this.push([{ type: 'gm', text: 'さて、この一局を振り返らせていただきましょう。' }, { type: 'review', title: '対戦レビュー', sections: review.sections }], '対戦レビュー');
         if (review.closing) this.push([{ type: 'gm', text: review.closing, face: 'smile' }], '対戦レビュー');
       }
-      this.header('種明かし');
-      // 出演者のあいさつは AI に作らせる（失敗したら固定の台詞）
-      let greet = null;
-      try {
-        const actors = P.greetingActors(s);
-        const o = await this.ai.json('greetings', P.greetingMessages(s), { kind: 'greetings', actors, state: s });
-        greet = (o && Array.isArray(o.lines) ? o.lines : []).filter(l => l && l.text)
-          .map(l => ({ who: resolveSpeaker(l.who || l.name, s), face: FACES.includes(l.face) ? l.face : 'smile', text: String(l.text).replace(/^[^「」]{1,8}「/, '').replace(/」$/, '').slice(0, 160) }))
-          .filter(l => actors.includes(l.who));
-      } catch (e) { greet = null; }
-      this.push(this.isPlayer ? S.revealLinesPlayer(s, this.firstTime !== false, greet) : S.revealLines(this.firstTime !== false, greet), '種明かし');
+      // 種明かしは舞台裏の入口で（初回プレイのときだけ、まだ聞いていなければ）
+      const bs = s.backstage || {};
+      this.header('舞台裏');
+      this.push(S.backstageIntro(s, { firstTime: this.firstTime !== false, ended: true, explained: !!bs.explained, already: !!bs.joined }), '舞台裏');
+      s.backstage = { ...bs, explained: true, ended: true };
       s.revealed = true;
-      this.header('感想戦');
     });
   }
 
@@ -865,9 +993,9 @@ export class Game {
       const q = String(question || '').trim().slice(0, 300);
       if (!q) return;
       if (s.revealed) {
-        const hist = s.log.filter(e => e.tag === '感想戦' && (e.type === 'speech' || e.type === 'detective')).slice(-12)
-          .map(e => e.type === 'detective' ? `${this.isPlayer ? NAME[HUMAN] : '探偵'}「${e.text}」` : `${NAME[e.who] || e.who}「${e.text}」`).join('\n');
-        this.push([{ type: 'detective', text: q }], '感想戦');
+        const hist = s.log.filter(e => ['感想戦', '舞台裏'].includes(e.tag) && ['speech', 'detective', 'backstage'].includes(e.type) && e.who !== 'narr').slice(-12)
+          .map(e => e.type === 'detective' || e.who === HUMAN ? `${this.isPlayer ? NAME[HUMAN] : '探偵'}「${e.text}」` : `${NAME[e.who] || e.who}「${e.text}」`).join('\n');
+        this.push([{ type: 'detective', text: q }], '舞台裏');
         const o = await this.ai.json('aftertalk', P.aftertalkMessages(s, q, hist), { kind: 'aftertalk', q, state: s });
         const lines = (o && Array.isArray(o.lines) ? o.lines : []).filter(l => l && l.text).slice(0, 5)
           .map(l => {
@@ -876,7 +1004,7 @@ export class Game {
             const face = FACES.includes(l.face) ? l.face : 'smile';
             return who === 'gm' ? { type: 'gm', text, face } : { type: 'speech', who, text, face };
           });
-        this.push(lines.length ? lines : [{ type: 'gm', text: '……少々、言葉に詰まってしまいましたな。もう一度お尋ねいただけますか。' }], '感想戦');
+        this.push(lines.length ? lines : [{ type: 'gm', text: '……少々、言葉に詰まってしまいましたな。もう一度お尋ねいただけますか。' }], '舞台裏');
       } else {
         this.push([{ type: 'detective', text: q }], 'GMへの質問');
         const o = await this.ai.json('gm', P.gmMessages(s, q), { kind: 'gm', q });
@@ -910,6 +1038,18 @@ export class Game {
       exiledYesterday: E.idsOf(s).find(x => s.status[x].state === 'exiled' && s.status[x].day === s.day - 1) || '',
     };
   }
+}
+
+// 舞台裏の台詞の整形
+function cleanLine(t) { return String(t || '').replace(/^[^「」]{1,8}「/, '').replace(/」$/, '').slice(0, 160); }
+
+// 舞台裏が反応したくなる大きな出来事（名乗り出、人狼の結果、追放、朝の死者・死者なし、決まり）
+export function isBigEvent(s, e) {
+  if (e.type === 'claim') return !e.report || (e.fresh || []).some(r => r.wolf);
+  if (e.exit) return true;
+  if (e.type === 'rule' && !e.rejected) return true;
+  if (e.type === 'gm' && /朝/.test(e.tag || '') && /(亡くな|お亡くな|襲われ|どなたも)/.test(e.text)) return true;
+  return false;
 }
 
 // 感想戦などで AI が返した話し手を id にする（id・日本語名・「〇〇さん」のどれでも）

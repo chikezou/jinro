@@ -3,7 +3,7 @@
 //  - 進行役・GM：公開情報だけ
 //  - 人物：本人の設定・役職・知識・メモ ＋ 公開情報
 //  - 人狼の相談：人狼2人の知識・メモ ＋ 公開情報
-//  - 感想戦：すべて
+//  - 舞台裏（事件後）：すべて。舞台裏（プレイヤー退場後）：配役と済んだ夜だけ
 
 import { PLAYERS, EXTRAS, NAME, ROLES, RULES, RULE_POINTS, TERMS, THEORY, WOLF_THEORY, byId, publicProfile, addressOf } from './data.js';
 import { idsOf, alive, mergedClaims, diceDay, grayOf } from './engine.js';
@@ -698,7 +698,7 @@ export function fullPublicLog(s, max = 260) {
   const out = [];
   let day = -1;
   s.log.forEach(e => {
-    if (!['speech', 'gm'].includes(e.type) || e.day < 1 || ['感想戦', 'エピローグ', '対戦レビュー', '種明かし'].includes(e.tag)) return;
+    if (!['speech', 'gm'].includes(e.type) || e.day < 1 || ['感想戦', '舞台裏', 'エピローグ', '対戦レビュー', '種明かし'].includes(e.tag)) return;
     if (e.day !== day) { day = e.day; out.push(`--- ${day}日目 ---`); }
     const t = String(e.text).replace(/\s+/g, ' ');
     out.push(`${e.type === 'gm' ? 'GM' : NAME[e.who]}「${t.length > 110 ? t.slice(0, 110) + '…' : t}」`);
@@ -770,7 +770,7 @@ export function aftertalkMessages(s, question, history) {
     ? `人狼ゲームは、${NAME[HUMAN]}様（ただ一人の本物の参加者）がどう振る舞うかを見るためにGMが用意した舞台で、ほかの参加者は全員俳優、誰も死んでいない。俳優たちは${NAME[HUMAN]}さんと呼ぶ。`
     : '人狼ゲームは、探偵様の観察眼を見定めるためにGMが用意した舞台で、参加者は全員俳優、誰も死んでいない。';
   const winner = { village: '人間側の勝利', wolves: '人狼側の勝利', draw: '引き分け' }[s.winner] || '';
-  const system = `今は感想戦。${setting}全員が役を降りて集まっている。結果は${winner}。
+  const system = `今は事件が終わったあとの舞台裏。${setting}全員が役を降りて集まっている。結果は${winner}。
 ${who}の質問に、名指しされた人（いなければ関係の深い1〜3人）が俳優として答える。役柄の感情は少し残してよいが、本当の恐怖や恨みは持ち越さない。口調は役と同じ一人称と呼び方で、全体に柔らかく。
 
 【全員の役職と、ゲーム中にしたこと（これが正しい事実。全員がもう知っている）】
@@ -789,51 +789,86 @@ who には人物id（半角英字：${[...PLAYERS.map(p => p.id), ...(s.human ? 
   const user = `【公開情報（ゲーム中に皆が見ていたこと）】
 ${publicFacts(s)}
 
-【感想戦のこれまで】
+【舞台裏のこれまで】
 ${history || '（まだない）'}
 
 ${who}の質問：${question}`;
   return [{ role: 'system', content: system }, { role: 'user', content: user }];
 }
 
-// 種明かしのあと、出演者が一人ずつ素顔であいさつする（俳優としての話とゲームの話を半々に）
-export function greetingMessages(s) {
-  const actors = greetingActors(s);
-  const who = s.human ? `${NAME[HUMAN]}さん` : '探偵さん';
+// ---------- 舞台裏 ----------
+// 退場した俳優たちが、モニターで広間のゲームを見ている。全員の配役を知っているが、その時点より後のことは知らない。
+function backstageCast(s, ids) {
   const fell = s.leaver || 'hayakawa';
-  const cast = actors.map(id => {
+  return ids.map(id => {
     const p = byId(id) || EXTRAS[id];
-    return `${NAME[id]}(${id})：素顔は「${p.actor}」。口調は${p.speech}${id === fell ? '（プロローグで館を出て、門の前で倒れる役だった。配役はなし）' : ''}`;
+    return `${NAME[id]}(${id})：素顔は「${p.actor}」。口調は${p.speech}${id === fell ? '（プロローグで館を出て倒れる役。配役はなし）' : `。役職は【${roleName(s.roles[id])}】だった`}`;
   }).join('\n');
-  const det = !s.human && s.detective
-    ? `探偵さんの指名：${s.detective.list.map(n => `${n.day}日目に${NAME[n.target]}（${n.correct ? '正解' : '誤り'}）`).join('、') || 'なし'}。結果は「${s.detective.result}」。`
-    : '';
-  const system = `人狼ゲームの舞台が終わり、GMが種明かしをした直後。参加者は全員${s.human ? `（${NAME[HUMAN]}さん以外）` : ''}俳優で、誰も死んでいない。
-出演者が一人ずつ、役を降りた素顔で${who}にあいさつする。1人1回、1〜2文。
+}
 
-内容は全体でおよそ半々にする：
-- 俳優としての話：役作り、演じていて大変だったこと・楽しかったこと、ほかの俳優とのやりとり、裏話。
-- ゲームの話：自分の役職での判断（名乗り出、投票、夜の行動）、印象に残った場面、${who}の${s.human ? '振る舞いや判断' : '推理や指名'}への感想。
-ゲームの話は、下の「全員の役職とゲーム中にしたこと」と食い違わないようにする。書いていないことは作らない。
-口調は役と同じ一人称・呼び方でよいが、全体に柔らかく、素の人柄を出す。${who}への呼びかけは「${who}」。人狼ゲームの専門用語・略語は使わない。
+// その時点までの真相（配役と、済んだ夜の出来事）
+function truthSoFar(s, nightsBefore) {
+  const roles = idsOf(s).map(id => `${NAME[id]}=${roleName(s.roles[id])}`).join('、');
+  const nights = (s.secret.nights || []).filter(n => n.day < nightsBefore).map(n =>
+    `${n.day === 0 ? '初夜' : n.day + '日目の夜'}：人狼は${n.attack ? NAME[n.attack] + 'を襲撃' + (n.killed ? '' : '（狩人が守って失敗）') : '襲撃なし'}、狩人は${n.guard ? NAME[n.guard] + 'を護衛' : '護衛なし'}、占い師は${n.divine ? NAME[n.divine] + 'を占った' : '占いなし'}`);
+  const fakes = [];
+  s.claims.filter(c => s.roles[c.who] !== c.role && c.role !== 'villager' && c.day < nightsBefore + 1)
+    .forEach(c => { if (!fakes.some(f => f.who === c.who && f.role === c.role)) fakes.push(c); });
+  return `配役（全員が知っている）：${roles}
+${fakes.length ? '偽りの名乗り：' + fakes.map(c => `${NAME[c.who]}が${roleName(c.role)}を偽っている（本当は${roleName(s.roles[c.who])}）`).join('、') + '\n' : ''}${nights.length ? '済んだ夜の出来事：\n' + nights.join('\n') : ''}`;
+}
 
-【全員の役職と、ゲーム中にしたこと】
-${roleCards(s)}
-${det}
-結果：${{ village: '人間側の勝利', wolves: '人狼側の勝利', draw: '引き分け' }[s.winner] || ''}
+const BACKSTAGE_RULES = (s) => `ここは洋館の舞台裏。退場した俳優たちが、モニターで広間の人狼ゲームを見ている。全員が配役表を知っていて、誰が本物で誰が偽者かも分かっている。広間には声が届かない。
+役を降りた素顔だが、口調は役と同じ一人称・呼び方でよい。全体に軽く、観客のように反応する：
+- 本当の役職を知っているからこその反応：「当たってる！」「それ偽者だから！」「そっちじゃない……」「守った、やるじゃん」など。じれったさ、応援、ツッコミ、感心。
+- 大きな出来事（★の印）には驚きや感想を。それ以外は、たまに一言。
+- 1つの台詞は1〜2文、60字まで。人狼ゲームの専門用語・略語は使わない（「人狼判定」「人間判定」はよい）。
+- この先の展開（誰が勝つか、次に誰が襲われるか、まだ起きていない夜の結果）は知らない。予想するのはよい。
+- 上の真相と食い違うことを言わない。書いていないことは作らない。
+- ${s.human ? `${NAME[HUMAN]}さんは本物の参加者（俳優ではない）。呼ぶときは「${NAME[HUMAN]}さん」` : '探偵さん（観客）はここにはいない'}。`;
 
-出演者：
-${cast}
+// 事件後に「舞台裏を見る」：その日の会話に番号を付けて渡し、どこで誰が何を言ったかを返してもらう
+export function backstageReplayMessages(s, day, numbered, speakers, maxLines) {
+  const ids = [...new Set(speakers.map(x => x.id))];
+  const system = `${BACKSTAGE_RULES(s)}
 
-返答は JSON だけ：{"lines": [{"who": "人物id", "text": "台詞", "face": "表情（normal/smile/angry/sad/surprised/thinking/worried。多くは smile）"}]}。who は人物id（半角英字）。順番は ${actors.join('、')}。全員分を書く。text に名前やかぎかっこは付けない。`;
-  const user = `【公開情報】
-${publicFacts(s)}`;
+出演者（舞台裏にいる人）：
+${backstageCast(s, ids)}
+
+これから${day}日目の広間の会話を、番号付きで渡す。舞台裏の台詞を、どの番号の直後に言ったかを付けて書く。
+- 話せるのは、その時点で退場している人だけ：${speakers.map(x => `${NAME[x.id]}(${x.id})は${x.from}番から`).join('、')}。
+- 全部で${maxLines}言まで。★の付いた番号の直後には、必ず誰か1人以上が反応する。それ以外は少なめに。
+- after は台詞を差し込む番号（その発言を見た直後）。小さい順に並べる。
+返答は JSON だけ：{"lines": [{"after": 番号, "who": "人物id", "text": "台詞", "face": "normal/smile/angry/sad/surprised/thinking/worried"}]}`;
+  const user = `【この時点までの真相】
+${truthSoFar(s, day)}
+
+【${day}日目の広間（番号付き。★は大きな出来事）】
+${numbered}`;
   return [{ role: 'system', content: system }, { role: 'user', content: user }];
 }
 
-export function greetingActors(s) {
-  const fell = s.leaver || 'hayakawa';
-  return [fell, ...idsOf(s).filter(id => id !== HUMAN)];
+// プレイヤーが退場したあと：舞台裏でリアルタイムに話す
+export function backstageLiveMessages(s, { speakers, event, said, history }) {
+  const system = `${BACKSTAGE_RULES(s)}
+
+出演者（舞台裏にいる人）：
+${backstageCast(s, speakers)}
+${NAME[HUMAN]}さんも退場して舞台裏に来ている。
+
+${said ? `${NAME[HUMAN]}さんが舞台裏で話しかけた。名指しされた人（いなければ1〜2人）が答える。` : '広間で出来事があった。舞台裏の1〜2人が反応する。'}
+話せるのは上の出演者だけ。返答は JSON だけ：{"lines": [{"who": "人物id", "text": "台詞", "face": "normal/smile/angry/sad/surprised/thinking/worried"}]}（1〜3行）`;
+  const user = `【今までの真相】
+${truthSoFar(s, s.day + 1)}
+
+【広間の会話（最近）】
+${publicLog(s, { prevLines: 10, todayLines: 30 })}
+
+【舞台裏のこれまで】
+${history || '（まだない）'}
+
+${said ? `${NAME[HUMAN]}さん「${said}」` : `★広間の出来事：${event}`}`;
+  return [{ role: 'system', content: system }, { role: 'user', content: user }];
 }
 
 // 人狼の仲間（AI）が、人狼のプレイヤーと夜にひそひそ相談する

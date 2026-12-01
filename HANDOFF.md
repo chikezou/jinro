@@ -25,7 +25,7 @@ WorldOS 版の問題（秘密の漏れ、知識の忘却、物語が勝手に進
 
 ## 現状（2026-11-30）
 
-- 公開中：https://chikezou.github.io/jinro/ 。テストは `node test/run.mjs`（65項目）と `test/e2e*.cjs`。push 前に `node tools/stamp.mjs`。
+- 公開中：https://chikezou.github.io/jinro/ 。テストは `node test/run.mjs`（68項目）と `test/e2e*.cjs`。push 前に `node tools/stamp.mjs`。
 - 実プレイで良かった組み合わせ：メイン `google/gemini-3.7-flash`（1ゲーム約0.7ドル）。Sonnet 5.5 は質が高いが1ゲーム約5ドル。
 - 参加者欄に役職の見立てを2列選べるメモ（s.guesses。AIには渡さない）。
 - 1日目だけの投票先「サイコロ」（グレーから3人以上を本人が選び、GMがランダムに1人。公開は当たった人と人数だけ。AIも使う）。
@@ -36,6 +36,13 @@ WorldOS 版の問題（秘密の漏れ、知識の忘却、物語が勝手に進
 - **対戦レビュー**：`reviewMaterial`（日ごとの流れ・一人ずつの的中率・分かれ目の候補・プレイヤー／探偵の材料）をコードが作り、`summaryMessages` で決まった見出し（`REVIEW_TITLES`）の JSON を頼む。`toReview` で順をそろえ、ログの `review` 項目として札で表示。
 - **記録を書き出す**：盤面の「AIの呼び出し」にボタン。`exportRecord` が設定（キー抜き）・種類ごとの内訳 `usage.kindStats`・呼び出し一覧・種類ごとの最後のプロンプトと返答・状態全体を JSON に。呼び出し一覧は再読み込みで消える（内訳は残る）。
 - **今日の決まり**：発言 JSON の `proposal`／`agree` を `trackProposal` が数える。賛成3人以上かつ反対より多ければ決まり（ログ `rule`）、反対2人以上で賛成以上なら見送り。決まりは公開情報と投票の指示に入る（その日だけ）。プレイヤーの提案・賛否は `proposalKind`／`humanStance` で読む。
+
+## 舞台裏（2026-12-02）
+
+- 終幕の「種明かし」と出演者のあいさつ（greetings）は廃止。対戦レビューのあと「舞台裏」へ移り、そのまま出演者と話せる（aftertalk、タグは「舞台裏」）。
+- 初回プレイ（設定 firstTime）のときだけ、舞台裏に来た直後に GM が「皆さん俳優でした」と種明かし（`S.backstageIntro`）。一度話したら `s.backstage.explained`。
+- プレイヤーが退場したら `enterBackstage`：配役が見え、入力欄が舞台裏の発言になる（本編の進行中でも話せる）。退場者の反応は `bsQueue` で本編と並行に1つずつ（プレイヤーの発言・名乗り出・人狼の結果・追放・朝）。ログの型は `backstage`（本編の AI に渡る記録には入らない）。
+- 事件後の「舞台裏を見る」：`replayBackstage` が日ごとに番号付きの会話（★＝大きな出来事 `isBigEvent`）を渡し、`after` 番号の直後に差し込む。話せるのは、その時点で退場していた人だけ（コードで確認）。`s.bsHide` で表示切り替え。
 
 ## 検討リスト（今は作らない）
 

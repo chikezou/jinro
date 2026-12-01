@@ -90,6 +90,19 @@ function renderStory() {
         const res = fmt(e.results);
         frag.appendChild(el('span', 'claim', `${NAME[e.who]}が「${ROLES[e.role]}」と名乗り出た${res ? '（' + res + '）' : ''}`));
       }
+    } else if (e.type === 'backstage') {
+      if (e.replay && s.bsHide) return;
+      if (e.who === 'narr') frag.appendChild(el('p', 'nar bs', e.text));
+      else {
+        const m = el('div', 'msg bs' + (e.replay ? ' replay' : '') + (e.who === 'gm' ? ' gm' : '') + (e.who === HUMAN ? ' me' : ''));
+        m.appendChild(avImg(e.who, e.face || 'normal'));
+        const b = el('div', 'bub');
+        const nm = el('div', 'nm', NAME[e.who] || 'GM');
+        nm.appendChild(el('span', 'bstag', '舞台裏'));
+        b.append(nm, el('div', 'tx', e.text));
+        m.appendChild(b);
+        frag.appendChild(m);
+      }
     } else if (e.type === 'rule') {
       const who = x => x.map(id => NAME[id]).join('・');
       frag.appendChild(el('span', 'claim rule' + (e.rejected ? ' off' : ''), e.rejected
@@ -128,6 +141,7 @@ function renderStory() {
     const w = waitInfo ? `AI${waitInfo.who ? '（' + waitInfo.who + '）' : ''}が混んでいるので待っています…あと${Math.max(0, Math.ceil((waitInfo.until - Date.now()) / 1000))}秒（${waitInfo.n}/${waitInfo.max}回目）` : busyText();
     frag.appendChild(el('p', 'thinking', w));
   }
+  if (game.bsWaiting) frag.appendChild(el('p', 'thinking bs', '舞台裏で誰かが口を開く…'),);
   st.replaceChildren(frag);
   if (lastLogLen < 0) st.scrollTop = st.scrollHeight; // 再読み込み：続きから
   else if (s.log.length > lastLogLen) {
@@ -141,7 +155,7 @@ function renderStory() {
 
 function busyText() {
   const last = game.calls[game.calls.length - 1];
-  const k = { speech: '誰かが口を開こうとしている…', vote: '全員が紙に名前を書いている…', night_wolves: '夜が更けていく…', night_seer: '夜が更けていく…', night_guard: '夜が更けていく…', gm: 'GMが考えている…', summary: 'GMが事件を振り返っている…', greetings: '出演者が戻ってくる…', aftertalk: '出演者が話し出す…', director: '…' };
+  const k = { speech: '誰かが口を開こうとしている…', vote: '全員が紙に名前を書いている…', night_wolves: '夜が更けていく…', night_seer: '夜が更けていく…', night_guard: '夜が更けていく…', gm: 'GMが考えている…', summary: 'GMが事件を振り返っている…', backstage: '舞台裏で誰かが口を開く…', backstage_replay: '舞台裏の様子を思い出している…', aftertalk: '出演者が話し出す…', director: '…' };
   return (last && k[last.kind]) || '…';
 }
 
@@ -198,14 +212,15 @@ function renderBoard() {
       kids.push(el('p', '', `探偵：${s.detective.result}　${s.detective.total > 0 ? '+' : ''}${s.detective.total}点`));
       kids.push(ul(s.detective.list.map(n => li(`${NAME[n.target]}（${n.day}日目）`, `${n.correct ? '正解' : '誤り'} ${n.score > 0 ? '+' : ''}${n.score}`, '', n.correct ? 'ok' : 'bad'))));
     }
-    if (s.revealed) kids.push(ul(s.ids.map(id => li(NAME[id], ROLES[s.roles[id]]))));
+    if (s.revealed || game.bsLive()) kids.push(ul(s.ids.map(id => li(NAME[id], ROLES[s.roles[id]]))));
     parts.push(sec('結果', kids));
   }
 
   if (game.isPlayer) parts.push(mySection(s));
   parts.push(sec('参加者', [ul(s.ids.map(id => {
     const st = s.status[id];
-    const tag = st.state === 'alive' ? '生存' : st.state === 'exiled' ? `${st.day}日目 追放` : `${st.day}日目 死亡`;
+    let tag = st.state === 'alive' ? '生存' : st.state === 'exiled' ? `${st.day}日目 追放` : `${st.day}日目 死亡`;
+    if (game.bsLive() && id !== HUMAN) tag = `${ROLES[s.roles[id]]}・${tag}`; // 舞台裏にいる間は配役が見える
     const row = li(NAME[id] + (id === HUMAN ? '（あなた）' : ''), tag, st.state === 'alive' ? '' : 'dead', st.state === 'alive' ? '' : 'bad');
     row.prepend(avImg(id, 'normal', 'av mini' + (st.state === 'alive' ? '' : ' gone')));
     row.insertBefore(guessCells(s, id), row.lastChild);
@@ -265,7 +280,7 @@ function exportButton(s) {
   };
   return b;
 }
-const KIND = { wolfchat: '人狼の相談', speech: '発言', vote: '投票', director: '進行役', night_wolves: '人狼', night_seer: '占い', night_guard: '護衛', gm: 'GM', summary: '総括', greetings: 'あいさつ', aftertalk: '感想戦' };
+const KIND = { wolfchat: '人狼の相談', speech: '発言', vote: '投票', director: '進行役', night_wolves: '人狼', night_seer: '占い', night_guard: '護衛', gm: 'GM', summary: '総括', backstage: '舞台裏', backstage_replay: '舞台裏（振り返り）', aftertalk: '舞台裏（事件後）' };
 
 // 参加モード：自分だけが知っていること
 function mySection(s) {
@@ -354,7 +369,15 @@ function renderControls() {
   const acts = game.busy ? [] : game.actions();
   const button = (label, fn, cls = '') => { const b = el('button', cls, label); b.type = 'button'; b.disabled = game.busy; b.onclick = fn; kids.push(b); return b; };
   acts.forEach(a => {
-    if (a === 'aftertalk') return;
+    if (a === 'aftertalk') {
+      if (!s.backstageReplay) button('舞台裏を見る（退場した人たちの様子）', async () => {
+        await game.replayBackstage();
+        const f = document.querySelector('#story .replay');
+        if (f) f.scrollIntoView({ block: 'center' });
+      }, 'ghost');
+      else button(s.bsHide ? '舞台裏の様子を表示する' : '舞台裏の様子を隠す', () => game.toggleBackstage(), 'ghost');
+      return;
+    }
     if (a === 'start') {
       button('探偵として観戦する', () => startGame('detective'), 'ghost');
       button('参加者として遊ぶ', () => startGame('player'));
@@ -385,14 +408,16 @@ function renderControls() {
   $('claim-toggle').hidden = !speaking || $('ask-mode').value !== 'say';
   $('claim-panel').hidden = $('claim-toggle').hidden || !claimOpen;
   const lw = s && s.await && s.await.kind === 'last_words';
+  const bsl = game.bsLive();
   inp.placeholder = !s ? '事件が始まると、GMに質問できます'
+    : bsl && !lw ? '舞台裏で話す（広間には聞こえません）'
     : s.revealed ? '出演者に質問する（例：レンさん、1日目の投票の理由は？）'
     : lw ? '最後の言葉'
     : speaking && mode.value === 'say' ? (s.phase === 'revote' ? '弁明や意見を言う' : '議論で発言する（例：ユウトさん、さっきの投票の理由は？）')
     : speaking && mode.value === 'gmpub' ? 'GMに皆の前でルールを確認する（例：人狼は毎晩必ず誰かを襲うのですか？）。答えは全員が聞きます'
     : 'GMにこっそり質問する（ルールや公開された情報について）';
-  inp.disabled = !s || game.busy;
-  $('ask').querySelector('button[type=submit]').disabled = !s || game.busy;
+  inp.disabled = !s || (game.busy && !bsl);
+  $('ask').querySelector('button[type=submit]').disabled = !s || (game.busy && !bsl);
 
   const er = $('error');
   er.hidden = !game.error && !notice;
@@ -510,6 +535,7 @@ $('ask').onsubmit = e => {
   const s = game.s;
   const v = $('ask-input').value.trim();
   if (s && s.await && s.await.kind === 'last_words') { $('ask-input').value = ''; game.lastWords(v); return; }
+  if (game.bsLive()) { if (v && game.backstageSay(v)) $('ask-input').value = ''; return; }
   if (game.isPlayer && game.canSpeak() && $('ask-mode').value === 'say') {
     const claim = claimOpen ? readClaim() : null;
     if (!v && !claim) return;
@@ -562,7 +588,7 @@ function readClaim() {
 
 function render() {
   const s = game.s;
-  $('phase').textContent = s ? (s.day > 0 && s.phase !== 'ended' ? `${s.day}日目・` : '') + ({ prologue: 'プロローグ', night0: '初夜', day: '議論', vote: '投票', revote: '決選投票', night: '夜', ended: s.revealed ? '感想戦' : '事件終了' }[s.phase] || '') : '';
+  $('phase').textContent = s ? (s.day > 0 && s.phase !== 'ended' ? `${s.day}日目・` : '') + ({ prologue: 'プロローグ', night0: '初夜', day: '議論', vote: '投票', revote: '決選投票', night: '夜', ended: s.revealed ? '舞台裏' : '事件終了' }[s.phase] || '') : '';
   renderStory();
   renderBoard();
   renderControls();
