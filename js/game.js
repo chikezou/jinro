@@ -207,8 +207,17 @@ export class Game {
         || (co === 'first' && s.talks >= 1)
         || (co === 'asked' && (asked || s.talks >= 3 || s.day >= 2))
         || (co === 'late' && s.day >= 2));
-      const medDue = r === 'medium' && k.medium.length > 0;
-      if (seerDue || medDue) counters.push({ id, counter: true, due: true, topic: `${ROLES[r]}として名乗り出て、これまでの結果をすべて伝える。議論を前に進めるため、今が名乗る時` });
+      // 役職者に名乗りを求める声や、「一斉に名乗ろう」という今日の決まり
+      const roleAsk = s.log.some(e => e.day === s.day && e.type === 'speech' && e.who !== id && /(役職|霊媒)/.test(e.text) && /(名乗|出て|教えて|明かして|手を挙げ|一斉)/.test(e.text));
+      const allRule = (s.rules || []).some(r2 => r2.day === s.day && /(名乗|一斉)/.test(r2.text));
+      const mco = (s.secret && s.secret.plan && s.secret.plan.mediumCO) || 'result';
+      const seerOut = s.claims.some(c => c.role === 'seer');
+      const medDue = r === 'medium' && (k.medium.length > 0 || allRule
+        || (mco === 'early' && s.day >= 1 && (seerOut || roleAsk || s.talks >= 3)));
+      const seerDue2 = seerDue || (r === 'seer' && allRule);
+      if (seerDue2 || medDue) counters.push({ id, counter: true, due: true, topic: r === 'medium' && !k.medium.length
+        ? '霊媒師として名乗り出る（結果はまだない。今日から、追放された人が人狼かどうかを確かめられると伝える）'
+        : `${ROLES[r]}として名乗り出て、これまでの結果をすべて伝える。議論を前に進めるため、今が名乗る時` });
     });
     // 人狼側の作戦：本物（または誰か）が名乗り出たら、担当が対抗して偽って名乗る。先に名乗る作戦なら自分から
     const plan = s.secret && s.secret.plan;
@@ -243,8 +252,9 @@ export class Game {
     let out = [...reports];
     picks.forEach(p => { if (!out.some(o => o.id === p.id) && !floating.some(f => f.id === p.id)) out.push(p); });
     out = out.slice(0, Math.max(n - floating.length, reports.length));
-    for (let i = floating.length - 1; i > 0; i--) { const j = this.rng(i + 1); [floating[i], floating[j]] = [floating[j], floating[i]]; }
-    floating.forEach(f => {
+    // 最初の名乗りを先に入れ、対抗を後から入れる（後から入れたものほど前に残る＝対抗は遅れない）
+    const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = this.rng(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    [...shuffle(floating.filter(f => f.span === 3)), ...shuffle(floating.filter(f => f.span !== 3))].forEach(f => {
       out.splice(Math.min(out.length, reports.length + this.rng(f.span)), 0, f);
     });
     return out;

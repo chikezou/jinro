@@ -55,6 +55,8 @@ export function newGame(seed, opt = {}) {
   // 本物の占い師が名乗るタイミング：first（すぐ）30%／asked（促されてから）40%／late（2日目の朝まで様子を見る）30%
   const cr = rng(100);
   plan.seerCO = cr < 30 ? 'first' : cr < 70 ? 'asked' : 'late';
+  // 本物の霊媒師が名乗るタイミング：early（1日目、占い師の名乗りや促しのあと）50%／result（最初の結果が出た朝）50%
+  plan.mediumCO = rng(2) ? 'early' : 'result';
   const flavor = dealFlavor(rng, ids);
   const opener = OPENERS[rng(OPENERS.length)];
   const knowledge = {};

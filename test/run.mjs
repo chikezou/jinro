@@ -1213,4 +1213,30 @@ await test('プロローグの言動を疑いや投票の根拠にしない', as
   assert.ok(g.s.secret.voteReasons.every(r => r.reason === '発言が食い違っている'));
 });
 
+await test('霊媒師の名乗り：くじで1日目か結果の朝か。一人だけの名乗りは確定ではないと添える', async () => {
+  const P = await import('../js/prompts.js');
+  let early = 0, res = 0, earlyD1 = 0, resD1 = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(seed) });
+    const g = new Game(ai, { storage: null, rng: E.makeRng(seed) });
+    g.start(seed, {});
+    await g.night0(); await g.morning();
+    for (let i = 0; i < 4 && g.actions().includes('talk'); i++) await g.talk();
+    const s = g.s, med = s.ids.find(x => s.roles[x] === 'medium');
+    const d1 = s.claims.some(c => c.who === med && c.role === 'medium' && c.day === 1);
+    if (s.secret.plan.mediumCO === 'early') { early++; if (d1) earlyD1++; } else { res++; if (d1) resD1++; }
+  }
+  assert.ok(early >= 8 && res >= 8, `${early}/${res}`);
+  assert.ok(earlyD1 >= early * 0.8, `early ${earlyD1}/${early}`);
+  assert.equal(resD1, 0);
+  // 一人だけの名乗り：誰かが何も名乗らずにいなくなっていれば「確定ではない」
+  const s = E.newGame(2); s.day = 2;
+  const [a, b] = s.ids;
+  E.recordClaim(s, a, { role: 'medium', results: [] });
+  assert.ok(!P.publicFacts(s).includes('確定ではない'));
+  s.status[b] = { state: 'exiled', day: 1 };
+  const f = P.publicFacts(s);
+  assert.ok(f.includes('名乗れないだけ') && f.includes(`${NM[b]}は何も名乗らずにいなくなった`) && f.includes('確定ではない'));
+});
+
 console.log(`\n${passed} passed`);

@@ -43,8 +43,9 @@ export function publicFacts(s) {
     const who = [...set];
     const al = who.filter(x => s.status[x].state === 'alive');
     const tag = x => NAME[x] + (s.status[x].state === 'alive' ? '' : '（もういない）');
+    const gone = idsOf(s).filter(x => s.status[x].state !== 'alive' && !s.claims.some(c => c.who === x && c.role !== 'villager'));
     return who.length === 1
-      ? `- ${roleName(r)}を名乗っているのは${tag(who[0])}だけ（同じ役職を名乗った人はいない）`
+      ? `- ${roleName(r)}を名乗っているのは${tag(who[0])}だけ（同じ役職を名乗った人はいない）${gone.length ? `。ただし、本物がすでに追放されたり襲われたりして名乗れないだけ、という可能性は残る（${gone.map(x => NAME[x]).join('・')}は何も名乗らずにいなくなった。いなくなった人の役職は明かされない）。本物の可能性は高めだが、確定ではない` : ''}`
       : `- ${roleName(r)}を名乗ったのは${who.map(tag).join('と')}の${who.length}人（本物は1人だけ。${al.length < who.length ? '一部はもういない' : 'どちらかは偽者'}）`;
   });
   if (sum.length) lines.push('名乗り出の整理：\n' + sum.join('\n'));
@@ -235,7 +236,13 @@ export function roleSheet(s, id) {
   if (r === 'medium') {
     const res = k.medium.map(x => `${x.day}日目に追放された${NAME[x.target]}→${yesno(x.wolf)}`);
     L.push('あなたの霊媒結果（本物）：' + (res.length ? res.join('、') : 'まだない'));
-    if (!s.claims.some(c => c.who === id && c.role === 'medium') && k.medium.length) L.push('霊媒師は、最初の結果が出た朝（追放があった翌朝）に名乗り出るのが基本。今日のうちに名乗り出て結果を伝える。');
+    if (!s.claims.some(c => c.who === id && c.role === 'medium')) {
+      const mco = (s.secret && s.secret.plan && s.secret.plan.mediumCO) || 'result';
+      if (k.medium.length) L.push('霊媒師は、遅くとも最初の結果が出た朝（追放があった翌朝）には名乗り出る。今日のうちに名乗り出て結果を伝える。');
+      else L.push(mco === 'early'
+        ? 'あなたは、今回は1日目のうちに名乗り出るつもりでいる（名乗る前に追放されてしまう事故を防ぎ、偽者も早く見つけられるから）。占い師が名乗り出たあとや、誰かが役職の人に名乗りを求めたら、名乗り出る。結果はまだないので、名乗るだけでよい。'
+        : 'あなたは、最初の結果が出る朝（追放があった翌朝）まで名乗らないつもりでいる（結果のないうちに名乗ると狙われるだけだから）。ただし、自分が追放されそうになったら名乗り出て止める。');
+    }
     L.push('名乗り出る前は結果を口にしない。名乗り出たら結果をすべて正直に言い、その後も毎朝必ず報告する。');
     L.push(...rivalNote(s, id, 'medium'));
   }
