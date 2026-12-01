@@ -1185,4 +1185,32 @@ await test('占いの結果を意見として責めない：読み方・投票�
   assert.ok((await import('../js/data.js')).THEORY.includes('20. 票と占いの読み方'));
 });
 
+await test('プロローグの言動を疑いや投票の根拠にしない', async () => {
+  const P = await import('../js/prompts.js');
+  const { prologueSentences, Game: G2 } = await import('../js/game.js');
+  const s = E.newGame(1); s.day = 1; s.phase = 'day';
+  assert.equal(prologueSentences(s, 'ユウトさんは脱出に拘ってたのに、占われた瞬間態度が変わった。').length, 1);
+  assert.equal(prologueSentences(s, '遺体が見つかったときのレンさんの反応が引っかかります。').length, 1);
+  assert.equal(prologueSentences(s, '館から出る方法を探すより、まず投票先を決めませんか。').length, 0);
+  assert.equal(prologueSentences(s, 'ミサキさん、自己紹介のときから気になってたけど、今日は落ち着いてるね。').length, 0);
+  assert.ok(P.speechMessages(s, 'ren', { topic: 'x' })[0].content.includes('役職はプロローグのあと（初夜）に配られた'));
+  assert.ok(P.voteMessages(s, 'ren')[0].content.includes('投票の根拠にしない（役職と関係がない）'));
+  // 投票の理由がプロローグなら1回だけ選び直す
+  const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(1) });
+  const g = new G2(ai, { storage: null, rng: E.makeRng(1) });
+  g.start(1, {});
+  await g.night0(); await g.morning();
+  const asked = {};
+  const orig = ai.json.bind(ai);
+  ai.json = async (kind, msgs, meta) => {
+    if (kind !== 'vote') return orig(kind, msgs, meta);
+    const id = meta.id; asked[id] = (asked[id] || 0) + 1;
+    const other = g.s.ids.find(x => x !== id);
+    return asked[id] === 1 ? { target: other, reason: `${NM[other]}は遺体が見つかったときの反応が怪しい` } : { target: other, reason: '発言が食い違っている' };
+  };
+  await g.vote();
+  assert.ok(Object.values(asked).every(n => n === 2));
+  assert.ok(g.s.secret.voteReasons.every(r => r.reason === '発言が食い違っている'));
+});
+
 console.log(`\n${passed} passed`);

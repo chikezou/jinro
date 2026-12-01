@@ -25,7 +25,7 @@ WorldOS 版の問題（秘密の漏れ、知識の忘却、物語が勝手に進
 
 ## 現状（2026-11-30）
 
-- 公開中：https://chikezou.github.io/jinro/ 。テストは `node test/run.mjs`（63項目）と `test/e2e*.cjs`。push 前に `node tools/stamp.mjs`。
+- 公開中：https://chikezou.github.io/jinro/ 。テストは `node test/run.mjs`（64項目）と `test/e2e*.cjs`。push 前に `node tools/stamp.mjs`。
 - 実プレイで良かった組み合わせ：メイン `google/gemini-3.7-flash`（1ゲーム約0.7ドル）。Sonnet 5.5 は質が高いが1ゲーム約5ドル。
 - 参加者欄に役職の見立てを2列選べるメモ（s.guesses。AIには渡さない）。
 - 1日目だけの投票先「サイコロ」（グレーから3人以上を本人が選び、GMがランダムに1人。公開は当たった人と人数だけ。AIも使う）。

@@ -477,6 +477,10 @@ export class Game {
     if (opinionSentences(speech).length) {
       problems.push('占いの結果は占い師の意見ではありません。疑って投票した人を占って確かめるのは占い師の定番で、結果が「人狼ではない」でも矛盾ではありません（本物なら疑いが晴れただけ。偽者なら作り事なので、何を狙ったかを考える）。その点で責めるのはやめて、別の根拠で話してください');
     }
+    // プロローグ（役職が配られる前）の言動を、人狼かどうかの根拠にしない
+    if (prologueSentences(s, speech).length) {
+      problems.push('プロローグ（役職が配られる前）の言動や、館からの脱出・GMの正体についての考えは、役職と関係がありません。思い出として触れるのはよいですが、疑いや投票の根拠にしないでください。ゲームが始まってからの発言・名乗り出・結果・投票から話してください');
+    }
     // 同じ疑いの理由に、3人目以降が乗っからない
     const pile = opt.mode === 'discussion' ? pileOnSentences(s, id, speech) : [];
     if (pile.length) problems.push(`その疑いの理由（「${pile[0].slice(0, 30)}…」）は、もう2人以上が言っています。新しい根拠がなければ重ねず、まだ誰も見ていない人や発言に目を向けてください`);
@@ -507,7 +511,7 @@ export class Game {
       v = { ...v, problems: v.problems.filter(p => !p.includes('前にも言ったこと')) };
     }
     // 結果を意見として責める文・3人目の乗っかりは、その文だけ外す（残りがなければ採用しない）
-    for (const [key, find] of [['占い師の意見ではありません', t => opinionSentences(t)], ['もう2人以上が言っています', t => pileOnSentences(this.s, id, t)]]) {
+    for (const [key, find] of [['プロローグ（役職が配られる前）', t => prologueSentences(this.s, t)], ['占い師の意見ではありません', t => opinionSentences(t)], ['もう2人以上が言っています', t => pileOnSentences(this.s, id, t)]]) {
       if (!v.problems.some(p => p.includes(key))) continue;
       const bad = find(speech);
       const kept = speech.split(/(?<=[。！？])/).filter(t => !bad.includes(t.trim()));
@@ -571,7 +575,13 @@ export class Game {
       const dice = E.diceDay(s);
       const voters = E.alive(s).filter(id => id !== HUMAN);
       const ballots = await pool(voters, this.concurrency(), async id => {
-        const obj = await this.ai.json('vote', P.voteMessages(s, id), this.dummyMeta(id, { mode: 'vote', gray: dice ? E.grayOf(s, id) : null }));
+        const msgs = P.voteMessages(s, id);
+        let obj = await this.ai.json('vote', msgs, this.dummyMeta(id, { mode: 'vote', gray: dice ? E.grayOf(s, id) : null }));
+        // プロローグの言動を理由にした票は、1回だけ選び直してもらう
+        if (obj && prologueSentences(s, String(obj.reason || '')).length) {
+          const again = await this.ai.json('vote', [...msgs, { role: 'assistant', content: JSON.stringify(obj) }, { role: 'user', content: 'その理由はプロローグ（役職が配られる前）の言動や、館・GMについての考えに基づいています。それは役職と関係がないので、投票の根拠にできません。ゲームが始まってからの発言・名乗り出・結果・投票の記録から、選び直してください（同じ人でも、別の根拠があればよい）。返答は同じ形の JSON だけ。' }], this.dummyMeta(id, { mode: 'vote', gray: dice ? E.grayOf(s, id) : null }));
+          if (again && again.target) obj = again;
+        }
         if (obj && typeof obj.memo === 'string') s.memos[id] = obj.memo.slice(0, 400);
         const reason = obj && String(obj.reason || '').slice(0, 200);
         if (dice && obj && obj.target === 'dice') return { voter: id, ...E.rollDice(s, id, obj.dice, this.rng), reason };
@@ -911,6 +921,15 @@ export function opinionSentences(speech) {
     && /(占|人間|人狼ではな|白)/.test(t)
     && /(のに|くせに|にもかかわらず|矛盾|辻褄|つじつま|おかしい|不自然|ちぐはぐ|一貫(し|性))/.test(t)
     && !/(矛盾ではな|矛盾しな|おかしくな|不自然ではな|自然な)/.test(t));
+}
+
+// プロローグの言動（役職が配られる前）や館・GMの話を、生きている人への疑いの根拠にしている文
+const PROLOGUE_RE = /(プロローグ|脱出|館から出|館を出|外に出(よう|たい|る|た)|出ていこう|出て行こう|帰ろう|帰りた|止めなかった|止めようとしな|遺体|亡骸|倒れていた|見つかったとき|自己紹介|最初に集められ|GMの正体|ゲームに乗る|茶番)/;
+const DOUBT_RE = /(怪し|疑|人狼|投票|票を|入れ(る|た|よう)|追放|おかしい|不自然|引っかか|態度が変わ|矛盾)/;
+export function prologueSentences(s, text) {
+  const alive = E.alive(s).map(x => NAME[x]);
+  return String(text || '').split(/(?<=[。！？])/).map(x => x.trim()).filter(t =>
+    PROLOGUE_RE.test(t) && DOUBT_RE.test(t) && alive.some(n => t.includes(n)) && !/(関係(が)?な|根拠にしな|根拠にはならな|役職とは別)/.test(t));
 }
 
 // 今日すでに2人以上が言った疑いの理由と、ほとんど同じ文

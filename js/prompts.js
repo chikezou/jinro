@@ -152,7 +152,7 @@ function addressBook(s, id) {
 function flavorText(s, id) {
   const f = s.flavor && s.flavor[id];
   if (!f) return '';
-  const sus = f.suspect && s.status[f.suspect] ? `\n- 最初に気になった人：${NAME[f.suspect]}（${f.hook}が引っかかった）` : '';
+  const sus = f.suspect && s.status[f.suspect] ? `\n- 最初に気になった人：${NAME[f.suspect]}（${f.hook}が引っかかった。役職が配られる前のことなので、話しかけるきっかけにはしても、人狼かどうかや投票の根拠にはしない）` : '';
   return `\n今回のあなた（このゲームだけの気分と考え。人柄と口調はそのまま。1日目はこれを自分の意見として話してよい。説得されたら変えてよい）：\n- 気分：${f.mood}\n- 進め方のこだわり：${f.idea}${sus}`;
 }
 
@@ -421,6 +421,7 @@ ${s.memos[id] || '（まだない）'}
 
 今は${s.day}日目の${s.runoff.length ? '決選投票' : '投票'}。追放したい1人に投票する。投票先は：${cands.map(x => `${NAME[x]}=${x}`).join('、')}。
 理由は「なんとなく」ではなく、根拠を少なくとも1つ挙げる：名乗り出や結果の真偽、発言の中身や変化、かばい方・攻め方のつながり、投票の記録、結果への反応など（本当の理由。人狼なら本音でよい。これは本人しか見ない）。
+プロローグ（役職が配られる前）の言動や、館からの脱出・GMの正体についての考えは、投票の根拠にしない（役職と関係がない）。
 ${diceDay(s) ? diceNote(s, id) : ''}${ruleNote(s)}返答は JSON だけ：{"target": "人物id"${diceDay(s) ? '（サイコロなら "dice"）, "dice": ["サイコロの候補id（3人以上。サイコロのときだけ）"]' : ''}, "reason": "本当の理由（80字まで）", "memo": "メモの更新版（200字まで）"}`;
   const user = `【公開情報】
 ${publicFacts(s)}
