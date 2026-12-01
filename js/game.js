@@ -227,8 +227,9 @@ export class Game {
         : `本物より先に、自分から${ROLES[role]}だと名乗り出る（作戦どおり）` };
       if (!someone) earlyFakes.push(item); else counters.push(item);
     }
-    const forced = [...counters, ...[...new Set([...reporters, ...this.pendingReports()])].filter(id => id !== HUMAN && !counters.some(c => c.id === id))
-      .map(id => ({ id, report: true, topic: '皆から昨夜の結果を尋ねられた。名乗り出ている役職として、新しい結果を報告する' }))];
+    const reports = [...new Set([...reporters, ...this.pendingReports()])].filter(id => id !== HUMAN && !counters.some(c => c.id === id))
+      .map(id => ({ id, report: true, topic: '皆から昨夜の結果を尋ねられた。名乗り出ている役職として、新しい結果を報告する' }));
+    const forced = [...reports, ...counters];
 
     let picks = [];
     if (this.ai.settings.director === 'ai') {
@@ -236,15 +237,17 @@ export class Game {
       picks = ((obj && obj.speakers) || []).filter(x => x && al.includes(x.id)).map(x => ({ id: x.id, topic: String(x.topic || '').slice(0, 60) }));
     }
     if (!picks.length) picks = this.codePlan(n, spoken, forced.length > 0);
-    const out = [...forced];
-    picks.forEach(p => { if (!out.some(o => o.id === p.id)) out.push(p); });
-    // 先に名乗る担当は、巡の1〜3人目のどこかに入れる（毎回1人目にならないように）
-    earlyFakes.forEach(e => {
-      const i = out.findIndex(o => o.id === e.id);
-      if (i >= 0) out.splice(i, 1);
-      out.splice(Math.min(out.length, forced.length + this.rng(3)), 0, e);
+    // 名乗り出（本物も偽者も）は巡の中の位置をくじで決める。位置で本物と偽者が見分けられないように：
+    // 最初の名乗り（本物の名乗り時・偽者の先出し）は1〜3人目、対抗は1〜2人目。結果の報告だけは巡の頭に固定
+    const floating = [...counters.map(c => ({ ...c, span: c.due ? 3 : 2 })), ...earlyFakes.map(e => ({ ...e, span: 3 }))];
+    let out = [...reports];
+    picks.forEach(p => { if (!out.some(o => o.id === p.id) && !floating.some(f => f.id === p.id)) out.push(p); });
+    out = out.slice(0, Math.max(n - floating.length, reports.length));
+    for (let i = floating.length - 1; i > 0; i--) { const j = this.rng(i + 1); [floating[i], floating[j]] = [floating[j], floating[i]]; }
+    floating.forEach(f => {
+      out.splice(Math.min(out.length, reports.length + this.rng(f.span)), 0, f);
     });
-    return out.slice(0, Math.max(n, forced.length + earlyFakes.length));
+    return out;
   }
 
   // 進行役をAIに頼まない場合：発言が少ない人と、直前に名指しされた人を優先
