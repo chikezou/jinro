@@ -279,7 +279,7 @@ export function roleSheet(s, id) {
     // 本人がもう皆の前で言った結論には印を付け、繰り返させない
     const mine = s.log.filter(e => e.type === 'speech' && e.who === id).map(e => e.text).join('\n');
     const said = line => (line.match(/[^\s、。（）「」：＝]{1,6}?(?=は|が|を|も)/g) || []).filter(n => idsOf(s).some(x => NAME[x] === n)).some(n => mine.includes(n) && /(偽|嘘|人狼ではない|人狼じゃない|人間)/.test(mine));
-    L.push('あなた視点で確実に言えること（あなたしか知らない事実から導いた結論。発言や投票の土台にする。皆の前で言うのは1回で十分）：\n' + view.map(x => '- ' + x + (said(x) ? '（皆にはもう伝えてある。繰り返さず、その先を話す）' : '')).join('\n'));
+    L.push('あなた視点で確実に言えること（あなたしか知らない事実から導いた結論。推理の土台にする。ただし投票先はその日の状況で選ぶ：偽者と分かっている相手でも、すぐ追放するのが最善とは限らない。皆の前で言うのは1回で十分）：\n' + view.map(x => '- ' + x + (said(x) ? '（皆にはもう伝えてある。繰り返さず、その先を話す）' : '')).join('\n'));
   }
   return L.join('\n');
 }
