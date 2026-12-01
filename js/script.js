@@ -81,8 +81,8 @@ export function voteNudge(i) { return g(VOTE_NUDGES[i % VOTE_NUDGES.length]); }
 export function ballotLines(result) {
   const L = [];
   L.push(n('全員が同時に紙に名前を書き、GMがそれを一枚ずつ開いていく。'));
-  const read = result.ballots.map(b => `${NAME[b.voter]}様 → ${b.target ? NAME[b.target] + '様' + (b.dice ? `（サイコロ・${b.dice}人から）` : '') : '白紙（棄権）'}`).join('、');
-  L.push(g(`読み上げます。${read}。`));
+  const read = result.ballots.map(b => `${NAME[b.voter]}様→${b.target ? NAME[b.target] + '様' + (b.dice ? `（サイコロ・${b.dice}人から）` : '') : '白紙（棄権）'}`).join('\n');
+  L.push(g(`読み上げます。\n${read}`));
   const counts = Object.entries(result.tally).sort((a, b) => b[1] - a[1]).map(([id, c]) => `${NAME[id]}様${c}票`).join('、');
   L.push(g(`得票は、${counts || 'なし'}。`));
   if (result.kind === 'exile') L.push(g(`よって、${NAME[result.target]}様に館を去っていただきます。最後に、何かおっしゃりたいことは？`));
