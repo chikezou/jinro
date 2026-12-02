@@ -844,14 +844,28 @@ function backstageCast(s, ids) {
 }
 
 // その時点までの真相（配役と、済んだ夜の出来事）
-function truthSoFar(s, nightsBefore) {
+// 舞台裏で状況整理を任せる論理派
+export const LOGICAL = ['tachibana', 'yuto', 'kuroda'];
+
+function truthSoFar(s, nightsBefore, live = false) {
   const roles = idsOf(s).map(id => `${NAME[id]}=${roleName(s.roles[id])}`).join('、');
+  // その時点で広間に残っている人（live：今の状態／振り返り：その日の朝の時点）
+  const d = nightsBefore;
+  const here = idsOf(s).filter(id => {
+    const st = s.status[id];
+    if (live) return st.state === 'alive';
+    return st.state === 'alive' || (st.state === 'killed' && st.day > d) || (st.state === 'exiled' && st.day >= d);
+  });
+  const wolvesLeft = here.filter(id => s.roles[id] === 'wolf');
+  const realLeft = here.filter(id => ['seer', 'medium', 'guard'].includes(s.roles[id]));
+  const standing = `広間に残っている人：${here.map(x => NAME[x]).join('・')}。残っている人狼：${wolvesLeft.map(x => NAME[x]).join('・') || 'なし'}（${wolvesLeft.length}人）。残っている本物の役職者：${realLeft.map(x => `${NAME[x]}（${roleName(s.roles[x])}）`).join('・') || 'なし'}`;
   const nights = (s.secret.nights || []).filter(n => n.day < nightsBefore).map(n =>
     `${n.day === 0 ? '初夜' : n.day + '日目の夜'}：人狼は${n.attack ? NAME[n.attack] + 'を襲撃' + (n.killed ? '' : '（狩人が守って失敗）') : '襲撃なし'}、狩人は${n.guard ? NAME[n.guard] + 'を護衛' : '護衛なし'}、占い師は${n.divine ? NAME[n.divine] + 'を占った' : '占いなし'}`);
   const fakes = [];
   s.claims.filter(c => s.roles[c.who] !== c.role && c.role !== 'villager' && c.day < nightsBefore + 1)
     .forEach(c => { if (!fakes.some(f => f.who === c.who && f.role === c.role)) fakes.push(c); });
   return `配役（全員が知っている）：${roles}
+${standing}
 ${fakes.length ? '偽りの名乗り：' + fakes.map(c => `${NAME[c.who]}が${roleName(c.role)}を偽っている（本当は${roleName(s.roles[c.who])}）`).join('、') + '\n' : ''}${nights.length ? '済んだ夜の出来事：\n' + nights.join('\n') : ''}`;
 }
 
@@ -859,14 +873,17 @@ const BACKSTAGE_RULES = (s) => `ここは洋館の舞台裏。退場した俳優
 役を降りた素顔だが、口調は役と同じ一人称・呼び方でよい。全体に軽く、観客のように反応する：
 - 本当の役職を知っているからこその反応：「当たってる！」「それ偽者だから！」「そっちじゃない……」「守った、やるじゃん」など。じれったさ、応援、ツッコミ、感心。
 - 大きな出来事（★の印）には驚きや感想を。それ以外は、たまに一言。
-- 1つの台詞は1〜2文、60字まで。人狼ゲームの専門用語・略語は使わない（「人狼判定」「人間判定」はよい）。
+- 1つの台詞は1〜2文、60字まで（状況整理だけは別。下に指示があるときだけ）。人狼ゲームの専門用語・略語は使わない（「人狼判定」「人間判定」はよい）。
 - この先の展開（誰が勝つか、次に誰が襲われるか、まだ起きていない夜の結果）は知らない。予想するのはよい。
 - 上の真相と食い違うことを言わない。書いていないことは作らない。
 - ${s.human ? `${NAME[HUMAN]}さんは本物の参加者（俳優ではない）。呼ぶときは「${NAME[HUMAN]}さん」` : '探偵さん（観客）はここにはいない'}。`;
 
 // 事件後に「舞台裏を見る」：その日の会話に番号を付けて渡し、どこで誰が何を言ったかを返してもらう
+const SUMMARY_RULE = who => `状況整理：論理派の${who}が、答えを知った立場で状況を整理する台詞を1つ言う（kind に "summary" を入れる）。中身は、①本物の役職者と偽者、残っている人狼、②広間の皆が今、何を正しく見ていて何を勘違いしているか、③次に注目すべき点。2〜4文、140字まで。勝敗や、まだ起きていないことの予言はしない。`;
+
 export function backstageReplayMessages(s, day, numbered, speakers, maxLines) {
   const ids = [...new Set(speakers.map(x => x.id))];
+  const logic = ids.filter(x => LOGICAL.includes(x));
   const system = `${BACKSTAGE_RULES(s)}
 
 出演者（舞台裏にいる人）：
@@ -876,7 +893,8 @@ ${backstageCast(s, ids)}
 - 話せるのは、その時点で退場している人だけ：${speakers.map(x => `${NAME[x.id]}(${x.id})は${x.from}番から`).join('、')}。
 - 全部で${maxLines}言まで。★の付いた番号の直後には、必ず誰か1人以上が反応する。それ以外は少なめに。
 - after は台詞を差し込む番号（その発言を見た直後）。小さい順に並べる。
-返答は JSON だけ：{"lines": [{"after": 番号, "who": "人物id", "text": "台詞", "face": "normal/smile/angry/sad/surprised/thinking/worried"}]}`;
+${logic.length ? `- ${SUMMARY_RULE(logic.map(x => NAME[x]).join('か'))}その日の投票の結果が出た直後（なければ最後の番号）に置く。その時点で話せる人だけが言える。
+` : ''}返答は JSON だけ：{"lines": [{"after": 番号, "who": "人物id", "text": "台詞", "face": "normal/smile/angry/sad/surprised/thinking/worried", "kind": "summary か空"}]}`;
   const user = `【この時点までの真相】
 ${truthSoFar(s, day)}
 
@@ -886,7 +904,8 @@ ${numbered}`;
 }
 
 // プレイヤーが退場したあと：舞台裏でリアルタイムに話す
-export function backstageLiveMessages(s, { speakers, event, said, history }) {
+export function backstageLiveMessages(s, { speakers, event, said, history, summary }) {
+  const logic = summary ? speakers.filter(x => LOGICAL.includes(x)) : [];
   const system = `${BACKSTAGE_RULES(s)}
 
 出演者（舞台裏にいる人）：
@@ -894,9 +913,9 @@ ${backstageCast(s, speakers)}
 ${NAME[HUMAN]}さんも退場して舞台裏に来ている。
 
 ${said ? `${NAME[HUMAN]}さんが舞台裏で話しかけた。名指しされた人（いなければ1〜2人）が答える。` : '広間で出来事があった。舞台裏の1〜2人が反応する。'}
-話せるのは上の出演者だけ。返答は JSON だけ：{"lines": [{"who": "人物id", "text": "台詞", "face": "normal/smile/angry/sad/surprised/thinking/worried"}]}（1〜3行）`;
+${logic.length ? SUMMARY_RULE(logic.map(x => NAME[x]).join('か')) + 'ほかの人は、それに一言反応してよい。\n' : ''}話せるのは上の出演者だけ。返答は JSON だけ：{"lines": [{"who": "人物id", "text": "台詞", "face": "normal/smile/angry/sad/surprised/thinking/worried", "kind": "summary か空"}]}（1〜3行）`;
   const user = `【今までの真相】
-${truthSoFar(s, s.day + 1)}
+${truthSoFar(s, s.day + 1, true)}
 
 【広間の会話（最近）】
 ${publicLog(s, { prevLines: 10, todayLines: 30 })}

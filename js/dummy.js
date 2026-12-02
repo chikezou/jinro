@@ -138,12 +138,16 @@ export function makeDummy(seed = 7, { errorRate = 0.15 } = {}) {
     }
     if (kind === 'backstage') {
       const sp = meta.speakers || [];
+      const lg = sp.find(x => ['tachibana', 'yuto', 'kuroda'].includes(x));
+      if (meta.summary && lg) return { lines: [{ who: lg, text: '（ダミー）整理すると、本物の占い師はまだ生きていて、残りの人狼は1人。広間は偽者の結果に引っ張られています。', face: 'thinking', kind: 'summary' }] };
       return { lines: sp.slice(0, meta.said ? 2 : 1).map((id, k) => ({ who: k % 2 ? NAME[id] : id, text: meta.said ? `（ダミー）${NAME[id]}です。そうですね、舞台裏から見るとよく分かります。` : '（ダミー）おっと、そう来たか！', face: 'surprised' })) };
     }
     if (kind === 'backstage_replay') {
       const sp = meta.speakers || [];
+      const lg = sp.find(x => ['tachibana', 'yuto', 'kuroda'].includes(x.id));
+      const sumLine = lg ? [{ after: Math.max(lg.from, meta.n || 1), who: lg.id, text: '（ダミー）ここまでを整理すると、偽の占い師が場を混乱させています。', kind: 'summary' }] : [];
       const at = [...(meta.stars || []), 1, Math.max(1, meta.n || 1)];
-      return { lines: at.flatMap((a, k) => sp.filter(x => x.from <= a).slice(0, 1).map(x => ({ after: a, who: k % 2 ? NAME[x.id] : x.id, text: `（ダミー）${a}番のあとの舞台裏の一言。`, face: 'smile' }))).concat([{ after: 999, who: sp[0] && sp[0].id, text: '範囲外' }]) };
+      return { lines: at.flatMap((a, k) => sp.filter(x => x.from <= a).slice(0, 1).map(x => ({ after: a, who: k % 2 ? NAME[x.id] : x.id, text: `（ダミー）${a}番のあとの舞台裏の一言。`, face: 'smile' }))).concat(sumLine, [{ after: 999, who: sp[0] && sp[0].id, text: '範囲外' }]) };
     }
     if (kind === 'aftertalk') return { lines: [{ who: 'ishida', text: '（ダミー）いやあ、あの場面は私も迷いましたよ。' }] };
     return {};

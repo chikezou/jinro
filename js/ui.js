@@ -127,6 +127,7 @@ function renderStory() {
         const b = el('div', 'bub');
         const nm = el('div', 'nm', NAME[e.who] || 'GM');
         nm.appendChild(el('span', 'bstag', '舞台裏'));
+        if (e.summary) { nm.appendChild(el('span', 'bstag sum', '状況整理')); m.classList.add('sum'); }
         b.append(nm, el('div', 'tx', e.text));
         m.appendChild(b);
         frag.appendChild(m);

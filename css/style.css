@@ -175,3 +175,6 @@ img.av { object-fit: cover; object-position: center top; }
 .corole.r-medium { background: #2f4a66; color: #d6e8ff; }
 .corole.r-guard { background: #2f5a45; color: #d4f2e2; }
 .corole.r-villager { background: #444; color: #ddd; }
+
+.bstag.sum { background: #4a3e22; color: #f0d79a; }
+.msg.bs.sum .bub { border-style: solid; border-color: #7a6634; }

@@ -119,34 +119,36 @@ export class Game {
     this.bsQueue(null, t);
     return true;
   }
-  bsEvent(event) { if (this.bsLive()) this.bsQueue(event, null); }
+  bsEvent(event, opt = {}) { if (this.bsLive()) this.bsQueue(event, null, opt.summary); }
   // 舞台裏の呼び出しは本編と並行して1つずつ。待っている出来事はまとめる
-  bsQueue(event, said) {
+  bsQueue(event, said, summary = false) {
     this.bsPending = this.bsPending || [];
-    this.bsPending.push({ event, said });
+    this.bsPending.push({ event, said, summary });
     if (this.bsRunning) return;
     this.bsRunning = (async () => {
       while (this.bsPending.length && this.bsLive()) {
         const items = this.bsPending.splice(0);
         const saidItem = items.filter(x => x.said).pop();
         const events = items.filter(x => x.event).map(x => x.event);
-        try { await this.bsCall(saidItem ? saidItem.said : null, events.join('／')); } catch (e) { console.warn('舞台裏', e); }
+        try { await this.bsCall(saidItem ? saidItem.said : null, events.join('／'), items.some(x => x.summary)); } catch (e) { console.warn('舞台裏', e); }
       }
       this.bsRunning = null;
       this.onUpdate();
     })();
   }
-  async bsCall(said, event) {
+  async bsCall(said, event, summary = false) {
     const s = this.s;
     const speakers = this.bsSpeakers();
+    // 朝と追放のあとは、論理派が舞台裏にいれば状況整理をしてもらう（プレイヤーに頼まれたときも）
+    summary = (summary || /整理|まとめ|状況|今どう/.test(String(said || ''))) && speakers.some(x => P.LOGICAL.includes(x));
     const history = s.log.filter(e => e.type === 'backstage' && !e.replay && e.who !== 'narr').slice(-12)
       .map(e => `${e.who === HUMAN ? NAME[HUMAN] + 'さん' : NAME[e.who] || 'GM'}「${e.text}」`).join('\n');
     this.bsWaiting = true; this.onUpdate();
-    const o = await this.ai.json('backstage', P.backstageLiveMessages(s, { speakers, event, said, history }), { kind: 'backstage', speakers, said, event });
+    const o = await this.ai.json('backstage', P.backstageLiveMessages(s, { speakers, event, said, history, summary }), { kind: 'backstage', speakers, said, event, summary });
     this.bsWaiting = false;
     if (!this.bsLive() && !(s.backstage && s.backstage.joined)) return;
     const lines = (o && Array.isArray(o.lines) ? o.lines : []).filter(l => l && l.text).slice(0, 3)
-      .map(l => ({ type: 'backstage', who: resolveSpeaker(l.who || l.name, s), text: cleanLine(l.text), face: FACES.includes(l.face) ? l.face : 'normal' }))
+      .map(l => { const sm = l.kind === 'summary' && P.LOGICAL.includes(resolveSpeaker(l.who || l.name, s)); return { type: 'backstage', who: resolveSpeaker(l.who || l.name, s), text: cleanLine(l.text, sm ? 240 : 160), face: FACES.includes(l.face) ? l.face : 'normal', ...(sm ? { summary: true } : {}) }; })
       .filter(l => speakers.includes(l.who));
     if (lines.length) this.push(lines, '舞台裏');
   }
@@ -205,7 +207,8 @@ export class Game {
       const who = resolveSpeaker(l && (l.who || l.name), s);
       const after = Math.round(Number(l && l.after));
       if (!l || !l.text || !ok.has(who) || !(after >= ok.get(who) && after <= idx.length)) return null;
-      return { at: idx[after - 1], k, entry: { day: d, tag: '舞台裏', type: 'backstage', replay: true, who, text: cleanLine(l.text), face: FACES.includes(l.face) ? l.face : 'normal' } };
+      const sm = l.kind === 'summary' && P.LOGICAL.includes(who);
+      return { at: idx[after - 1], k, entry: { day: d, tag: '舞台裏', type: 'backstage', replay: true, who, text: cleanLine(l.text, sm ? 240 : 160), face: FACES.includes(l.face) ? l.face : 'normal', ...(sm ? { summary: true } : {}) } };
     }).filter(Boolean);
   }
   // 同時に呼ぶ数を守って、ジョブを順に走らせる
@@ -283,7 +286,7 @@ export class Game {
       if (pr) this.push([pr], `${s.day}日目・朝`);
       if (s.winner !== 'none') this.header('事件終了');
       else if (this.isPlayer && r.killed === HUMAN) this.enterBackstage();
-      else if (!first) this.bsEvent(r.killed ? `朝、${NAME[r.killed]}（本当は${ROLES[s.roles[r.killed]]}）が襲われて死んでいた` : '朝、誰も死んでいなかった（狩人が襲撃を防いだ）');
+      else if (!first) this.bsEvent(r.killed ? `朝、${NAME[r.killed]}（本当は${ROLES[s.roles[r.killed]]}）が襲われて死んでいた` : '朝、誰も死んでいなかった（狩人が襲撃を防いだ）', { summary: true });
     });
   }
 
@@ -860,7 +863,7 @@ export class Game {
         // 追放者は status 上もう生存していないが、最後の言葉だけは言わせる
         await this.speak(r.target, { mode: 'last_words' }, tag);
         this.push(S.exitLine(r.target).map(e => ({ ...e, exit: r.target })), tag);
-        this.bsEvent(`${NAME[r.target]}（本当は${ROLES[s.roles[r.target]]}）が投票で追放された`);
+        this.bsEvent(`${NAME[r.target]}（本当は${ROLES[s.roles[r.target]]}）が投票で追放された`, { summary: true });
         if (s.winner !== 'none') this.header('事件終了');
       } else if (r.kind === 'runoff') {
         this.header(`${s.day}日目・決選投票`);
@@ -1155,7 +1158,7 @@ export class Game {
 }
 
 // 舞台裏の台詞の整形
-function cleanLine(t) { return String(t || '').replace(/^[^「」]{1,8}「/, '').replace(/」$/, '').slice(0, 160); }
+function cleanLine(t, max = 160) { return String(t || '').replace(/^[^「」]{1,8}「/, '').replace(/」$/, '').slice(0, max); }
 
 // 舞台裏が反応したくなる大きな出来事（名乗り出、人狼の結果、追放、朝の死者・死者なし、決まり）
 export function isBigEvent(s, e) {

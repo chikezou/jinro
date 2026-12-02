@@ -1445,4 +1445,25 @@ await test('書き直しの記録：理由・場面・結末・下書きが残�
   assert.ok(g.exportRecord().usage.redo.count === 1);
 });
 
+await test('舞台裏の状況整理：論理派がいれば朝と追放のあとに整理する。残りの人狼も渡す', async () => {
+  const P = await import('../js/prompts.js');
+  const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(2) });
+  const g = new Game(ai, { storage: null, rng: E.makeRng(2) });
+  g.start(2, { mode: 'player', name: 'ケン', intro: 'ケンです。', leaver: 'yuto' });
+  await g.night0(); if (g.s.await) g.submitNight(E.alive(g.s).find(x => x !== HUMAN)); await g.morning();
+  g.s.status[HUMAN] = { state: 'exiled', day: 1 };
+  g.enterBackstage();
+  await g.bsRunning;
+  g.bsEvent('朝、誰も死んでいなかった', { summary: true });
+  await g.bsRunning;
+  const c = g.calls.filter(x => x.kind === 'backstage').pop();
+  assert.ok(c.messages[0].content.includes('状況整理：論理派のユウト'));
+  assert.ok(c.messages[1].content.includes('残っている人狼：'));
+  const sum = g.s.log.filter(e => e.type === 'backstage' && e.summary);
+  assert.ok(sum.length && sum[0].who === 'yuto');
+  // 論理派がいなければ整理は頼まない
+  const m2 = P.backstageLiveMessages(g.s, { speakers: ['ren'], event: 'x', summary: true });
+  assert.ok(!m2[0].content.includes('状況整理：'));
+});
+
 console.log(`\n${passed} passed`);
