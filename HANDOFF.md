@@ -55,8 +55,13 @@ WorldOS 版の問題（秘密の漏れ、知識の忘却、物語が勝手に進
 - 同じコードを Claude のアーティファクトとしても公開している：https://claude.ai/artifact/GC5kQBKm2Kor8HchLvWg8g（slug `7b053006-360f-49ca-a50b-f94c3f882b71`、能力 `sample` を宣言済み）。
 - Claude の中で開くと `window.claude.use('sample')` が使え、接続先「Claude」が出る（初回は既定）。呼び出しは遊ぶ人の Claude のプランの利用枠。`ai.js` の `rawClaude`：system を最初の user にまとめ（`toSampleInput`）、`cache:false`、台詞は `claudeModel`（opus/sonnet/auto）、軽い用事は `claudeLight`、考える量は `effort`。利用上限（rate_limited）は1回だけ20秒待ってやり直す。
 - 今日の呼び出し回数・ゲーム数・上限に達した時点・使われたモデルを、このブラウザの保存領域に数えて盤面に表示（`readDaily`）。
-- 直したら：GitHub に push（Web版）＋ `publish_files` で同じ11ファイルを同じ slug に公開し直す（Claude版）。
+- 直したら：GitHub に push（Web版）＋ `publish_files` で同じファイル（index.html・css・js 10本・assets/chars の画像55枚）を同じ slug に公開し直す（Claude版）。
 - Claude版ではファイルのダウンロードが使えないので、「記録を書き出す」は動かない（必要なら `downloads` 能力を宣言する）。
+
+## イラスト（2026-12-03）
+
+- ユーザー提供のキャラクターシート（11人×5表情：平常・笑顔・怒り・悲しみ・動揺）を切り出して `assets/chars/<id>/<face>.webp`（132px 角）に置いた。`portraits.js` の `PORTRAIT_FILES` で、考え中→平常、驚き・不安→動揺の絵を使う。似顔絵の SVG は予備として残す。
+- `data.js` の `look`（外見）をイラストに合わせて書き換えた。
 
 ## 検討リスト（今は作らない）
 

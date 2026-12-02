@@ -6,7 +6,10 @@ export const FACE_LABEL = { normal: 'ふつう', smile: '笑顔', angry: '怒り
 
 // 例：{ kuroda: { normal: 'assets/chars/kuroda/normal.webp', smile: '...' } }
 // 登録のない表情は normal の画像、それもなければ似顔絵を使う。
-export const PORTRAIT_FILES = {};
+// イラスト（表情は5種類：平常・笑顔・怒り・悲しみ・動揺）。考え中は平常、驚きと不安は動揺の絵を使う
+const DRAWN = ['kuroda', 'misaki', 'ren', 'aya', 'todo', 'yuto', 'yui', 'tachibana', 'ishida', 'hayakawa', 'gm'];
+const FILE_OF = { normal: 'normal', smile: 'smile', angry: 'angry', sad: 'sad', surprised: 'surprised', thinking: 'normal', worried: 'surprised' };
+export const PORTRAIT_FILES = Object.fromEntries(DRAWN.map(id => [id, Object.fromEntries(FACES.map(f => [f, `assets/chars/${id}/${FILE_OF[f]}.webp`]))]));
 
 const SKIN = '#f2d3b8', SKIN_SHADE = '#e3b996';
 

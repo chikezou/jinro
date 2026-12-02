@@ -191,7 +191,7 @@ function ul(items) { const u = el('ul'); items.forEach(i => u.appendChild(i)); r
 const GUESS = ['人間', '村人', '占い', '霊媒', '狩人', '人狼', '狂人'];
 function guessCells(s, id) {
   const wrap = el('span', 'guess');
-  if (game.isPlayer && id === HUMAN) { wrap.appendChild(el('span', 'tag', ROLES[s.roles[HUMAN]])); return wrap; }
+  if (game.isPlayer && id === HUMAN) { if (s.phase !== 'prologue') wrap.appendChild(el('span', 'tag', ROLES[s.roles[HUMAN]])); return wrap; }
   const cur = (s.guesses && s.guesses[id]) || ['', ''];
   [0, 1].forEach(col => {
     const sel = el('select', 'gsel');
