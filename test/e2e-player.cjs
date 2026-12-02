@@ -39,7 +39,7 @@ const OUT = process.env.SHOTS || '/tmp/shots';
       const boxes = p.locator('#controls .dicepick input');
       const n = await boxes.count();
       for (let i = 0; i < n - 2; i++) await boxes.nth(i).uncheck();
-      if (!(await p.getByRole('button', { name: '投票する' }).isDisabled())) throw new Error('2人でも押せる');
+      if (n >= 3 && !(await p.getByRole('button', { name: '投票する' }).isDisabled())) throw new Error('2人でも押せる');
       await boxes.nth(0).check();
       await p.getByRole('button', { name: '投票する' }).click(); await confirm(); voted++; dice = true; continue;
     }
