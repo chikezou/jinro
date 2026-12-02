@@ -688,6 +688,7 @@ function renderModelList() {
         const now = String(f.value || '').split(',').map(x => x.trim()).filter(Boolean).filter(x => x !== m.id);
         f.value = [...now, m.id].slice(-2).join(', ');
       } else f.value = m.id;
+      f.dispatchEvent(new Event('change', { bubbles: true })); // 設定の保存は change で行う
       $('model-picker').close();
     };
     return b;
