@@ -168,3 +168,10 @@ button.small { font-size: 12px; padding: 3px 10px; margin-top: 6px; }
 }
 
 img.av { object-fit: cover; object-position: center top; }
+
+.avbox { display: flex; flex-direction: column; align-items: center; gap: 3px; flex: none; }
+.corole { font-size: 10px; line-height: 1.5; padding: 0 5px; border-radius: 6px; white-space: nowrap; background: #333; color: #ddd; }
+.corole.r-seer { background: #4b3a6b; color: #e6dcff; }
+.corole.r-medium { background: #2f4a66; color: #d6e8ff; }
+.corole.r-guard { background: #2f5a45; color: #d4f2e2; }
+.corole.r-villager { background: #444; color: #ddd; }

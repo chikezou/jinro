@@ -77,6 +77,20 @@ function renderStory() {
   }
   const atBottom = st.scrollHeight - st.scrollTop - st.clientHeight < 80;
   const frag = document.createDocumentFragment();
+  // 発言の時点までに名乗った役職（顔の下に出す）。名乗った発言の直後に名乗りの記録が来るので、それも含める
+  const claimedAt = {};
+  {
+    const got = {};
+    s.log.forEach((e, i) => {
+      if (e.type === 'claim' && !e.report) (got[e.who] = got[e.who] || new Set()).add(e.role);
+      if (e.type === 'speech' && e.who) {
+        const nx = s.log[i + 1];
+        const set = new Set(got[e.who] || []);
+        if (nx && nx.type === 'claim' && !nx.report && nx.who === e.who) set.add(nx.role);
+        if (set.size) claimedAt[i] = [...set];
+      }
+    });
+  }
   s.log.forEach((e, i) => {
     const n0 = frag.childNodes.length;
     if (e.type === 'system') frag.appendChild(el('div', 'hd', e.text));
@@ -85,7 +99,10 @@ function renderStory() {
       // 吹き出し：左に顔、右に名前と台詞（プレイヤーは右寄せ）
       const who = e.type === 'gm' ? 'gm' : e.who;
       const m = el('div', 'msg' + (who === 'gm' ? ' gm' : '') + (who === HUMAN ? ' me' : ''));
-      m.appendChild(avImg(who, e.face || 'normal'));
+      const avb = el('div', 'avbox');
+      avb.appendChild(avImg(who, e.face || 'normal'));
+      (claimedAt[i] || []).forEach(r => avb.appendChild(el('span', 'corole r-' + r, ROLES[r])));
+      m.appendChild(avb);
       const b = el('div', 'bub');
       const nm = el('div', 'nm', NAME[who] || who);
       if (e.gesture) nm.appendChild(el('span', 'ges', e.gesture));
