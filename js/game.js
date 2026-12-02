@@ -994,13 +994,7 @@ export class Game {
       s.detective = det;
       this.header('エピローグ');
       this.push(this.isPlayer ? S.endingLinesPlayer(s) : S.endingLines(s, det), 'エピローグ');
-      const o = await this.ai.json('summary', P.summaryMessages(s), { kind: 'summary', state: s });
-      const review = toReview(s, o);
-      if (review) {
-        this.header('対戦レビュー');
-        this.push([{ type: 'gm', text: 'さて、この一局を振り返らせていただきましょう。' }, { type: 'review', title: '対戦レビュー', sections: review.sections }], '対戦レビュー');
-        if (review.closing) this.push([{ type: 'gm', text: review.closing, face: 'smile' }], '対戦レビュー');
-      }
+      // 対戦レビュー（summaryMessages／toReview）は休止中：安いモデルだと的外れになりやすいため
       // 種明かしは舞台裏の入口で（初回プレイのときだけ、まだ聞いていなければ）
       const bs = s.backstage || {};
       this.header('舞台裏');

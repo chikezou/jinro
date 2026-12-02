@@ -1236,7 +1236,9 @@ await test('対戦レビュー：材料・決まった見出し・表示用の�
   assert.ok(mat.includes('■ 日ごとの流れ') && mat.includes('■ 一人ずつの投票') && mat.includes(`■ ${NM[HUMAN]}様`));
   const m = P.summaryMessages(s);
   P.REVIEW_TITLES(s).forEach(t => assert.ok(m[0].content.includes(t), t));
-  const rv = s.log.find(e => e.type === 'review');
+  assert.ok(!s.log.some(e => e.type === 'review'), 'レビューは休止中');
+  assert.ok(!g.calls.some(c => c.kind === 'summary'));
+  const rv = toReview(s, await g.ai.json('summary', m, { kind: 'summary', state: s }));
   assert.ok(rv && rv.sections.length === 6 && rv.sections[5].title === `${NM[HUMAN]}様への寸評`);
   // 見出しが崩れていても決まった順にそろえる。古い形式も読む
   const r2 = toReview(s, { sections: [{ title: '勝敗の分かれ目', text: 'b' }, { title: '総評', text: 'a' }], closing: 'c' });
