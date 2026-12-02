@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja" data-version="a841bc9">
+<html lang="ja" data-version="27340c2">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -16,11 +16,11 @@
     "./js/portraits.js": "./js/portraits.js?v=2f79e9fe",
     "./js/prompts.js": "./js/prompts.js?v=af9f515e",
     "./js/script.js": "./js/script.js?v=0d4fc8f4",
-    "./js/ui.js": "./js/ui.js?v=aadddea1"
+    "./js/ui.js": "./js/ui.js?v=bf80ed29"
   }
 }
 </script>
-<link rel="stylesheet" href="css/style.css?v=887a25d8">
+<link rel="stylesheet" href="css/style.css?v=ba3e40f2">
 </head>
 <body>
 <div id="app">
@@ -67,7 +67,23 @@
   </footer>
 </div>
 
-<dialog id="settings">
+<dialog id="model-picker">
+    <h2 id="mp-title">モデルを選ぶ</h2>
+    <div class="mp-tools">
+      <input id="mp-search" type="search" placeholder="名前で探す（例：gemini、claude、flash）" autocomplete="off">
+      <select id="mp-sort">
+        <option value="rec">おすすめ順</option>
+        <option value="cheap">安い順</option>
+        <option value="name">名前順</option>
+      </select>
+      <label class="mp-free"><input type="checkbox" id="mp-free"> 無料だけ</label>
+    </div>
+    <p class="note" id="mp-note">1ゲームの目安は、入力160万・出力6万トークンとして計算しています（キャッシュの割引は含みません）。</p>
+    <div id="mp-list" class="mp-list"></div>
+    <div class="row end"><button type="button" class="ghost" id="mp-close">閉じる</button></div>
+  </dialog>
+
+  <dialog id="settings">
   <form method="dialog" id="settings-form">
     <h2>設定</h2>
 
@@ -106,13 +122,14 @@
     <fieldset data-for="openrouter custom">
       <legend>モデル</legend>
       <div class="row">
-        <input name="model" list="models" placeholder="例：google/gemini-2.5-flash" autocomplete="off">
-        <button type="button" id="load-models" class="ghost">一覧を取得</button>
+        <input name="model" placeholder="例：google/gemini-3.7-flash" autocomplete="off">
+        <button type="button" class="ghost pick-model" data-target="model">一覧から選ぶ</button>
       </div>
-      <label><input type="checkbox" id="free-only" checked> 無料モデルだけ表示</label>
-      <label>軽い用事のモデル（投票・夜の行動・GMの答え。空ならメインと同じ）
-        <input name="lightModel" list="models" placeholder="例：anthropic/claude-haiku-5.5" autocomplete="off">
-      </label>
+      <label>軽い用事のモデル（投票・夜の行動・GMの答え。空ならメインと同じ）</label>
+      <div class="row">
+        <input name="lightModel" placeholder="例：anthropic/claude-haiku-5.5" autocomplete="off">
+        <button type="button" class="ghost pick-model" data-target="lightModel">一覧から選ぶ</button>
+      </div>
       <label>考える量（台詞・総括・感想戦）
         <select name="reasoning">
           <option value="auto">おまかせ（モデルの初期設定。会話が崩れにくい）</option>
@@ -127,10 +144,11 @@
           <option value="none">なし</option>
         </select>
       </label>
-      <label>予備のモデル（混んでいるとき自動で切り替え。カンマ区切りで2つまで）
-        <input name="fallbackModels" list="models" placeholder="例：google/gemma-4-26b-a4b-it:free" autocomplete="off">
-      </label>
-      <datalist id="models"></datalist>
+      <label>予備のモデル（混んでいるとき自動で切り替え。カンマ区切りで2つまで）</label>
+      <div class="row">
+        <input name="fallbackModels" placeholder="例：google/gemma-4-26b-a4b-it:free" autocomplete="off">
+        <button type="button" class="ghost pick-model" data-target="fallbackModels">一覧から追加</button>
+      </div>
       <p id="model-note" class="note">無料モデルは1日50回・1分20回まで（10ドル以上購入すると1日1000回）。1ゲームはおよそ100回です。</p>
     </fieldset>
 
@@ -196,6 +214,6 @@
   </form>
 </dialog>
 
-<script type="module" src="./js/ui.js?v=aadddea1"></script>
+<script type="module" src="./js/ui.js?v=bf80ed29"></script>
 </body>
 </html>

@@ -638,23 +638,68 @@ $('btn-settings').onclick = openSettings;
 $('ver').textContent = document.documentElement.dataset.version || '—';
 $('or-login').onclick = () => { saveSettings(); startLogin(settings.keyLimit || '5'); };
 $('or-logout').onclick = () => { saveKey(''); syncSettingsUI(); render(); };
-$('load-models').onclick = async () => {
-  $('model-note').textContent = '取得中…';
-  try {
-    models = await listModels();
-    fillModels();
-    $('model-note').textContent = `${models.length}件。無料は1日50回・1分20回まで（10ドル以上購入すると1日1000回）。1ゲームはおよそ100回です。`;
-  } catch (e) { $('model-note').textContent = e.message; }
-};
-$('free-only').onchange = fillModels;
-function fillModels() {
-  const only = $('free-only').checked;
-  $('models').replaceChildren(...models.filter(m => !only || m.free).map(m => {
-    const o = el('option'); o.value = m.id;
-    o.label = m.free ? `${m.name}（無料）` : `${m.name}（入力 $${(m.prompt * 1e6).toFixed(2)}／出力 $${(m.completion * 1e6).toFixed(2)}／100万トークン）`;
-    return o;
-  }));
+// ---------- モデルを選ぶ画面 ----------
+// 実際に遊んで具合の良かったもの（一覧にあれば上に出す）
+const RECOMMENDED = [
+  [/^google\/gemini-3\.7-flash$/, 'おすすめ：安くて会話が崩れにくい'],
+  [/^anthropic\/claude-sonnet-5\.5$/, '高品質（高め）'],
+  [/^anthropic\/claude-haiku-5\.5$/, '軽い用事向け'],
+];
+const GAME_IN = 1.6e6, GAME_OUT = 6e4; // 1ゲームの目安（トークン）
+let pickTarget = 'model';
+const recOf = m => { const r = RECOMMENDED.find(([re]) => re.test(m.id)); return r ? r[1] : ''; };
+const recIdx = m => { const i = RECOMMENDED.findIndex(([re]) => re.test(m.id)); return i < 0 ? 99 : i; };
+const perGame = m => m.prompt * GAME_IN + m.completion * GAME_OUT;
+async function openModelPicker(target) {
+  pickTarget = target;
+  $('mp-title').textContent = { model: 'メインのモデルを選ぶ', lightModel: '軽い用事のモデルを選ぶ', fallbackModels: '予備のモデルを追加する' }[target] || 'モデルを選ぶ';
+  $('mp-search').value = '';
+  $('model-picker').showModal();
+  if (!models.length) {
+    $('mp-list').replaceChildren(el('p', 'note', '一覧を取得しています…'));
+    try { models = await listModels(); }
+    catch (e) { $('mp-list').replaceChildren(el('p', 'note', e.message)); return; }
+  }
+  renderModelList();
+  $('mp-search').focus();
 }
+function renderModelList() {
+  const q = $('mp-search').value.trim().toLowerCase();
+  const free = $('mp-free').checked;
+  const sort = $('mp-sort').value;
+  const cur = String($('settings-form')?.elements[pickTarget]?.value || '').split(',').map(x => x.trim());
+  let list = models.filter(m => (!free || m.free) && (!q || (m.id + ' ' + m.name).toLowerCase().includes(q)));
+  list.sort(sort === 'cheap' ? (a, b) => perGame(a) - perGame(b)
+    : sort === 'name' ? (a, b) => a.name.localeCompare(b.name)
+    : (a, b) => (recIdx(a) - recIdx(b)) || (b.free - a.free) || a.name.localeCompare(b.name));
+  const items = list.slice(0, 300).map(m => {
+    const b = el('button', 'mp-item' + (cur.includes(m.id) ? ' on' : ''));
+    b.type = 'button';
+    const top = el('div', 'mp-name', m.name);
+    const rec = recOf(m);
+    if (rec) top.appendChild(el('span', 'mp-rec', rec));
+    if (m.free) top.appendChild(el('span', 'mp-rec free', '無料'));
+    b.append(top, el('div', 'mp-id', m.id),
+      el('div', 'mp-price', m.free ? '無料（1日の回数に上限あり）'
+        : `1ゲーム約 $${perGame(m).toFixed(2)}（目安）　入力 $${(m.prompt * 1e6).toFixed(2)}／出力 $${(m.completion * 1e6).toFixed(2)}（100万トークンあたり）`));
+    b.onclick = () => {
+      const f = $('settings-form').elements[pickTarget];
+      if (pickTarget === 'fallbackModels') {
+        const now = String(f.value || '').split(',').map(x => x.trim()).filter(Boolean).filter(x => x !== m.id);
+        f.value = [...now, m.id].slice(-2).join(', ');
+      } else f.value = m.id;
+      $('model-picker').close();
+    };
+    return b;
+  });
+  $('mp-list').replaceChildren(...(items.length ? items : [el('p', 'note', '見つかりませんでした。')]));
+  if (list.length > 300) $('mp-list').appendChild(el('p', 'note', `ほか${list.length - 300}件。名前で絞り込んでください。`));
+}
+document.querySelectorAll('.pick-model').forEach(b => { b.onclick = () => openModelPicker(b.dataset.target); });
+$('mp-search').oninput = renderModelList;
+$('mp-sort').onchange = renderModelList;
+$('mp-free').onchange = renderModelList;
+$('mp-close').onclick = () => $('model-picker').close();
 $('new-game').onclick = async () => {
   $('settings').close();
   if (!game.s || await confirmBox('今の事件を破棄して、新しい事件を始めますか？')) {
