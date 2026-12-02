@@ -697,7 +697,11 @@ await test('人狼側の作戦：くじの割合どおりで、担当は本物�
     const s = g.s, f = s.secret.plan.seerFaker;
     if (!f) continue;
     await g.night0(); await g.morning();
-    for (let i = 0; i < 4 && s.phase === 'day'; i++) await g.talk();
+    for (let i = 0; i < 6 && s.phase === 'day'; i++) {
+      await g.talk();
+      const real = s.claims.find(c => s.roles[c.who] === 'seer');
+      if (real && s.claims.some(c => c.who === f && c.role === 'seer')) break;
+    }
     const realDay = s.claims.find(c => s.roles[c.who] === 'seer');
     if (!realDay) continue;
     assert.ok(s.claims.some(c => c.who === f && c.role === 'seer'), `seed ${seed}: 担当が対抗しない`);
@@ -1104,6 +1108,8 @@ await test('占い師のタイミング「促されてから」：誰かが名�
     assert.ok(!s.claims.some(c => c.who === seer), '促される前に名乗った');
     g.say('占い師の人は名乗り出てくれませんか？');
     await g.talk();
+    // 巡の途中でプレイヤーが名指しされると巡が止まる。その場合は次の巡で名乗る
+    if (!s.claims.some(c => c.who === seer) && s.named) await g.talk();
     assert.ok(s.claims.some(c => c.who === seer && c.role === 'seer'), `seed ${seed}: 促されても名乗らない`);
     checked++;
   }
@@ -1341,6 +1347,37 @@ await test('霊媒師の名乗り：くじで1日目か結果の朝か。一人�
   s.status[b] = { state: 'exiled', day: 1 };
   const f = P.publicFacts(s);
   assert.ok(f.includes('名乗れないだけ') && f.includes(`${NM[b]}は何も名乗らずにいなくなった`) && f.includes('確定ではない'));
+});
+
+await test('見立てと反論：見立ては根拠つきで残り、反論されたら疑っていた人に答える番が回る', async () => {
+  const P = await import('../js/prompts.js');
+  const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(2) });
+  const g = new Game(ai, { storage: null, rng: E.makeRng(2) });
+  g.start(2, { mode: 'player', name: 'ケン' });
+  await g.night0(); if (g.s.await) g.submitNight(E.alive(g.s).find(x => x !== HUMAN)); await g.morning();
+  const s = g.s;
+  const [a, b] = E.alive(s).filter(x => x !== HUMAN);
+  g.updateImpressions(a, { impressions: [{ target: HUMAN, level: '強く疑う', why: '占い先の話が人狼目線' }, { target: b, level: 2, why: '結果が当たっていた' }] });
+  assert.deepEqual([s.impressions[a][HUMAN].level, s.impressions[a][b].level], [-2, 2]);
+  const sys = P.speechMessages(s, a, { topic: 'x' })[0].content;
+  assert.ok(sys.includes('ケン：強く疑う（占い先の話が人狼目線') && sys.includes('根拠つきの仮説'));
+  assert.ok(P.voteMessages(s, a)[0].content.includes('ケン：強く疑う'));
+  // プレイヤーが反論 → 疑っていた a に答える番
+  g.say(`${NM[a]}さん、それは誤解です。占い先を任せるのは、占い先を襲われないための策です。`);
+  assert.ok(s.rebuttals.some(r => r.who === HUMAN && r.to.includes(a)));
+  const plan = g.codePlan(4, {}, false);
+  const it = plan.find(x => x.id === a);
+  assert.ok(it && it.rebuttalOf === HUMAN && it.topic.includes('疑いに反論した') && it.topic.includes('納得した→はっきり認めて'), JSON.stringify(plan));
+  g.markAnswered(HUMAN, a);
+  assert.ok(!g.codePlan(4, {}, false).some(x => x.rebuttalOf === HUMAN && x.id === a));
+  // 結果の報告は反論扱いしない
+  s.rebuttals = [];
+  g.trackRebuttal(b, '占いの結果、レンさんは人狼ではありませんでした。');
+  assert.equal(s.rebuttals.length, 0);
+  // 新しいセオリー
+  const { THEORY } = await import('../js/data.js');
+  ['22. 見立ての見直し', '23. 分からない話', '24. 相手の立場で考える', '25. 占い先を任せる'].forEach(t => assert.ok(THEORY.includes(t), t));
+  assert.ok(sys.includes('考えの改め方'));
 });
 
 console.log(`\n${passed} passed`);

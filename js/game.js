@@ -294,7 +294,7 @@ export class Game {
       s.named = false;
       for (const sp of plan) {
         if (s.status[sp.id]?.state !== 'alive' || sp.id === HUMAN) continue;
-        await this.speak(sp.id, { topic: sp.topic, mode: 'discussion', counter: sp.counter, report: sp.report, fake: sp.fake }, tag);
+        await this.speak(sp.id, { topic: sp.topic, mode: 'discussion', counter: sp.counter, report: sp.report, fake: sp.fake, rebuttalOf: sp.rebuttalOf }, tag);
         // 人間が名指しされたら巡を止めて、返事を待つ
         const last = s.log[s.log.length - 1];
         if (this.humanAlive() && last && last.type === 'speech' && last.who !== HUMAN && last.text.includes(NAME[HUMAN])) { s.named = true; break; }
@@ -428,10 +428,29 @@ export class Game {
     const lead = s.lead && E.alive(s).includes(s.lead.id) && s.lead.id !== HUMAN ? s.lead.id : null;
     if (lead && narrowing && !picked.includes(lead)) picked = [lead, ...picked.slice(0, n - 1)];
     else if (lead && narrowing) picked = [lead, ...picked.filter(x => x !== lead)];
-    const needs = pend ? picked.filter(id => id !== pend.who && !pend.yes.includes(id) && !pend.no.includes(id)).slice(0, 2) : [];
+    // 反論への回答：疑っていた人に順番を回す（巡ごとに2人まで）
+    const al2 = E.alive(s);
+    const rebFor = {};
+    (s.rebuttals || []).filter(r => r.day === s.day).slice(-2).forEach(r => r.to
+      .filter(x => !r.answered.includes(x) && al2.includes(x) && x !== HUMAN && al2.includes(r.who))
+      .forEach(x => { if (!rebFor[x] && Object.keys(rebFor).length < 2) rebFor[x] = r; }));
+    const rebIds = Object.keys(rebFor);
+    if (rebIds.length) {
+      const head = lastH ? picked.filter(x => lastH.text.includes(NAME[x])).slice(0, 1) : [];
+      picked = [...head, ...rebIds.filter(x => !head.includes(x)), ...picked.filter(x => !head.includes(x) && !rebIds.includes(x))].slice(0, Math.max(n, head.length + rebIds.length));
+    }
+    const rebTopic = (id, r) => {
+      const imp = ((s.impressions || {})[id] || {})[r.who];
+      const was = imp ? `あなたは${NAME[r.who]}さんを「${P.LEVELS[imp.level + 2]}」と見ていた（根拠：${imp.why || '未記入'}）。` : `あなたは今日${NAME[r.who]}さんを疑う発言をした。`;
+      return `${NAME[r.who]}さんが、疑いに反論した：「${r.text}」。${was}反論を検討して、次のどれかで答える：①納得した→はっきり認めて見立てを下げる／②納得できない→反論のどの部分が、どの事実（名乗り出・結果・投票・発言）と食い違うかを具体的に言う／③分からない部分がある→そこを具体的に質問する。根拠のない言い直しや、同じ疑いの繰り返しはしない。impressions に${NAME[r.who]}さんの見立てを入れ直す`;
+    };
+    const needs = pend ? picked.filter(id => id !== pend.who && !pend.yes.includes(id) && !pend.no.includes(id) && !rebFor[id]).slice(0, 2) : [];
     return picked.map((id, i) => ({
       id,
-      topic: (lastH && lastH.text.includes(NAME[id]) && i === 0) ? `${NAME[HUMAN]}さんに名指しされたことに答える`
+      ...(rebFor[id] ? { rebuttalOf: rebFor[id].who } : {}),
+      // 反論への回答は、名指しへの返事よりも具体的なので優先する
+      topic: rebFor[id] ? rebTopic(id, rebFor[id])
+        : (lastH && lastH.text.includes(NAME[id]) && i === 0) ? `${NAME[HUMAN]}さんに名指しされたことに答える`
         : (id === lead && narrowing) ? 'まとめ役として、ここまでの意見を整理し、今日の投票先の候補を2〜3人に絞って皆に示す（理由を添える。決めつけず、反対があれば聞く）'
         : needs.includes(id) ? pendTopic
         : (i < replies && lastSpeech.who !== id) ? replyTopic
@@ -477,6 +496,8 @@ export class Game {
       return;
     }
     if (obj && typeof obj.memo === 'string') s.memos[id] = obj.memo.slice(0, 400);
+    this.updateImpressions(id, obj);
+    if (opt.rebuttalOf) this.markAnswered(opt.rebuttalOf, id);
     const entries = [{ type: 'speech', who: id, text: v.speech, gesture: v.gesture || '', face: v.face || 'normal' }];
     if (v.claim) {
       const prior = s.claims.filter(c => c.who === id && c.role === v.claim.role);
@@ -486,12 +507,52 @@ export class Game {
     }
     this.push(entries, tag);
     if (opt.mode === 'discussion') this.trackProposal(id, obj, v.speech, tag);
+    if ((opt.mode === 'discussion' || opt.mode === 'defense') && !v.claim) this.trackRebuttal(id, v.speech);
     // ルールで意見が割れたら、AI の人物も GM に皆の前で確認できる（1巡に1回まで）
     const q = obj && typeof obj.askGM === 'string' ? obj.askGM.trim().slice(0, 80) : '';
     if (q && opt.mode === 'discussion' && s.gmAskedRound !== `${s.day}-${s.talks}`) {
       s.gmAskedRound = `${s.day}-${s.talks}`;
       await this.gmPublic(id, q, tag);
     }
+  }
+
+  // ---------- 見立てと反論 ----------
+  // 発言 JSON の impressions を、一人ずつの見立て（-2〜2 と根拠）として保存する
+  updateImpressions(id, obj) {
+    const s = this.s;
+    if (!obj || !Array.isArray(obj.impressions)) return;
+    const m = ((s.impressions = s.impressions || {})[id] = s.impressions[id] || {});
+    obj.impressions.slice(0, 6).forEach(x => {
+      const raw = String((x && (x.target || x.who || x.name)) || '').trim().replace(/(さん|様|君|くん|ちゃん)$/, '');
+      const t = s.ids.find(i => i === raw.toLowerCase() || NAME[i] === raw);
+      if (!t || t === id || !s.status[t]) return;
+      m[t] = { level: P.levelOf(x.level), why: String(x.why || '').slice(0, 60), day: s.day };
+    });
+  }
+  // その人を疑っている人（見立てが「疑う」以下か、今日その人への疑いを口にした人）
+  suspectersOf(x) {
+    const s = this.s;
+    const al = E.alive(s).filter(i => i !== x && i !== HUMAN);
+    const byImp = al.filter(i => ((s.impressions || {})[i] || {})[x] && s.impressions[i][x].level <= -1);
+    const sents = t => String(t || '').split(/(?<=[。！？])/);
+    const said = al.filter(i => s.log.some(e => e.type === 'speech' && e.day === s.day && e.who === i
+      && sents(e.text).some(t => t.includes(NAME[x]) && /(怪し|疑(う|い|わしい|って)|人狼(だ|では|かも|じゃ)|投票(する|したい|します))/.test(t) && !/(人狼ではな|疑いは下げ|納得し)/.test(t))));
+    return [...new Set([...byImp, ...said])];
+  }
+  // 疑われている人の反論を記録し、疑っていた人に答える順番を回す
+  trackRebuttal(x, text, human = false) {
+    const s = this.s;
+    const to = this.suspectersOf(x);
+    if (!to.length) return;
+    const t = String(text || '');
+    const defensive = to.some(i => t.includes(NAME[i])) || /(反論|違います|それは違う|誤解|なぜなら|疑われ|私が人狼なら|僕が人狼なら|俺が人狼なら|人狼だったら|弁明|説明させて)/.test(t);
+    if (!defensive && !(human && t.length >= 30)) return;
+    s.rebuttals = (s.rebuttals || []).filter(r => r.day === s.day && r.who !== x);
+    s.rebuttals.push({ day: s.day, who: x, text: t.replace(/\s+/g, ' ').slice(0, 120), to, answered: [] });
+  }
+  markAnswered(x, id) {
+    const r = (this.s.rebuttals || []).find(r => r.day === this.s.day && r.who === x);
+    if (r && !r.answered.includes(id)) r.answered.push(id);
   }
 
   // ---------- 今日の決まり ----------
@@ -831,6 +892,7 @@ export class Game {
     }
     s.named = false;
     this.push(entries, tag);
+    if (s.phase === 'day' && t) this.trackRebuttal(HUMAN, t, true);
     if (s.phase === 'day' && t) {
       const isProp = proposalKind(t) === 'proposal' && !(s.pending && s.pending.day === s.day && humanStance(t) !== null);
       this.trackProposal(HUMAN, isProp ? { proposal: t.replace(/\s+/g, ' ').slice(0, 50) } : { agree: humanStance(t) }, t, tag);

@@ -158,6 +158,28 @@ function flavorText(s, id) {
   return `\n今回のあなた（このゲームだけの気分と考え。人柄と口調はそのまま。1日目はこれを自分の意見として話してよい。説得されたら変えてよい）：\n- 気分：${f.mood}\n- 進め方のこだわり：${f.idea}${sus}`;
 }
 
+// ---------- 見立て（一人ずつの印象を、根拠つきの仮説として持つ） ----------
+export const LEVELS = ['強く疑う', '疑う', '分からない', '信用寄り', '信用']; // -2..2
+export function levelOf(v) {
+  if (typeof v === 'number' && isFinite(v)) return Math.max(-2, Math.min(2, Math.round(v)));
+  const t = String(v || '');
+  const i = LEVELS.findIndex(l => t === l);
+  if (i >= 0) return i - 2;
+  if (/強く疑|かなり疑|黒/.test(t)) return -2;
+  if (/疑/.test(t)) return -1;
+  if (/信用寄|やや信|少し信/.test(t)) return 1;
+  if (/信用|信頼|白/.test(t)) return 2;
+  return 0;
+}
+function impressionText(s, id) {
+  const m = (s.impressions && s.impressions[id]) || {};
+  const rows = Object.entries(m).filter(([t]) => s.status[t] && s.status[t].state === 'alive' && t !== id)
+    .sort((a, b) => a[1].level - b[1].level)
+    .map(([t, v]) => `- ${NAME[t]}：${LEVELS[v.level + 2]}（${v.why}${v.day ? `／${v.day}日目` : ''}）`);
+  return `あなたの今の見立て（結論ではなく、根拠つきの仮説。新しい事実や反論で根拠が崩れたら見直し、impressions で更新する）：
+${rows.length ? rows.join('\n') : '（まだない）'}`;
+}
+
 function selfSheet(s, id) {
   const p = byId(id);
   const lv = s.leaver && s.leaver !== 'hayakawa' ? s.leaver : '';
@@ -168,6 +190,7 @@ function selfSheet(s, id) {
 人間関係：${p.relations}（自分から言わない限り、他の人は知らない。今日まで話題にしていないなら、軽々しく明かさない）${lost}${human}${flavorText(s, id)}
 口調：${p.speech}
 話す長さの癖：${p.talk || 'ふつう'}
+考えの改め方：${p.flex || '根拠に納得すれば改める'}
 呼び方（必ずこの形）：${addressBook(s, id)}
 外見：${p.look}`;
 }
@@ -376,6 +399,8 @@ ${roleSheet(s, id)}
 あなたのメモ（自分しか読めない。前回までのあなたの考え）：
 ${s.memos[id] || '（まだない）'}
 
+${impressionText(s, id)}
+
 返答は次の JSON だけ。説明や前置きは書かない。
 {
   "gesture": "発言の前の表情・仕草（短く。外から見えることだけ。心の声は書かない。なければ空文字）",
@@ -385,7 +410,8 @@ ${s.memos[id] || '（まだない）'}
   "proposal": "今日の進め方や投票について、この発言で新しく皆に提案するときだけ、その中身を一行で（30字まで。例：今日はサイコロで投票する／占い師を名乗る2人の結果を比べてから決める）。普段は空文字",
   "agree": "【まだ決まっていない提案】に、この発言で賛成するなら true、反対するなら false。触れないなら null",
   "askGM": "ルールについて意見が割れていて、GMに皆の前で確認したいときだけ、その質問（40字まで）。普段は空文字",
-  "memo": "自分用メモの更新版（知っていること・疑い・次の方針。200字まで）"
+  "impressions": [{"target": "人物id", "level": "強く疑う / 疑う / 分からない / 信用寄り / 信用", "why": "その根拠（40字まで）"}]（この発言で見立てが変わった人、新しく持った人だけ。変わらなければ []）,
+  "memo": "自分用メモの更新版（知っていること・次の方針。誰をどう見ているかは impressions に書く。200字まで）"
 }
 claim はこの発言ではっきり「私は〇〇です」と名乗るときだけ書く（結果を報告するときも、名乗っている役職と結果を書く）。それ以外は null。
 人物id：${idsOf(s).map(x => `${NAME[x]}=${x}`).join('、')}`;
@@ -426,6 +452,8 @@ ${roleSheet(s, id)}
 
 あなたのメモ：
 ${s.memos[id] || '（まだない）'}
+
+${impressionText(s, id)}
 
 今は${s.day}日目の${s.runoff.length ? '決選投票' : '投票'}。追放したい1人に投票する。投票先は：${cands.map(x => `${NAME[x]}=${x}`).join('、')}。
 理由は「なんとなく」ではなく、根拠を少なくとも1つ挙げる：名乗り出や結果の真偽、発言の中身や変化、かばい方・攻め方のつながり、投票の記録、結果への反応など（本当の理由。人狼なら本音でよい。これは本人しか見ない）。
@@ -591,7 +619,11 @@ export function fullTruth(s) {
     L.push(`${n.day === 0 ? '初夜' : n.day + '日目の夜'}：襲撃=${n.attack ? NAME[n.attack] : 'なし'}／護衛=${n.guard ? NAME[n.guard] : 'なし'}／占い=${n.divine ? NAME[n.divine] : 'なし'}／死者=${n.killed ? NAME[n.killed] : 'なし'}${n.talk ? '／人狼の相談：' + n.talk : ''}`);
   });
   s.secret.voteReasons.forEach(v => L.push(`${v.day}日目${v.round === 2 ? '決選' : ''} ${NAME[v.voter]}→${v.target ? NAME[v.target] : '棄権'}：${v.reason || '（理由なし）'}`));
-  idsOf(s).filter(id => id !== HUMAN).forEach(id => L.push(`${NAME[id]}の最後のメモ：${s.memos[id] || '（なし）'}`));
+  idsOf(s).filter(id => id !== HUMAN).forEach(id => {
+    L.push(`${NAME[id]}の最後のメモ：${s.memos[id] || '（なし）'}`);
+    const m = (s.impressions || {})[id];
+    if (m && Object.keys(m).length) L.push(`${NAME[id]}の最後の見立て：${Object.entries(m).map(([t, v]) => `${NAME[t]}=${LEVELS[v.level + 2]}（${v.why}）`).join('、')}`);
+  });
   return L.join('\n');
 }
 

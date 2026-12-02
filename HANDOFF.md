@@ -25,7 +25,7 @@ WorldOS 版の問題（秘密の漏れ、知識の忘却、物語が勝手に進
 
 ## 現状（2026-11-30）
 
-- 公開中：https://chikezou.github.io/jinro/ 。テストは `node test/run.mjs`（69項目）と `test/e2e*.cjs`。push 前に `node tools/stamp.mjs`。
+- 公開中：https://chikezou.github.io/jinro/ 。テストは `node test/run.mjs`（70項目）と `test/e2e*.cjs`。push 前に `node tools/stamp.mjs`。
 - 実プレイで良かった組み合わせ：メイン `google/gemini-3.7-flash`（1ゲーム約0.7ドル）。Sonnet 5.5 は質が高いが1ゲーム約5ドル。
 - 参加者欄に役職の見立てを2列選べるメモ（s.guesses。AIには渡さない）。
 - 1日目だけの投票先「サイコロ」（グレーから3人以上を本人が選び、GMがランダムに1人。公開は当たった人と人数だけ。AIも使う）。
@@ -43,6 +43,12 @@ WorldOS 版の問題（秘密の漏れ、知識の忘却、物語が勝手に進
 - 初回プレイ（設定 firstTime）のときだけ、舞台裏に来た直後に GM が「皆さん俳優でした」と種明かし（`S.backstageIntro`）。一度話したら `s.backstage.explained`。
 - プレイヤーが退場したら `enterBackstage`：配役が見え、入力欄が舞台裏の発言になる（本編の進行中でも話せる）。退場者の反応は `bsQueue` で本編と並行に1つずつ（プレイヤーの発言・名乗り出・人狼の結果・追放・朝）。ログの型は `backstage`（本編の AI に渡る記録には入らない）。
 - 事件後の「舞台裏を見る」：`replayBackstage` が日ごとに番号付きの会話（★＝大きな出来事 `isBigEvent`）を渡し、`after` 番号の直後に差し込む。話せるのは、その時点で退場していた人だけ（コードで確認）。`s.bsHide` で表示切り替え。
+
+## 見立てと反論（2026-12-02）
+
+- AI は発言 JSON の `impressions`（一人ずつ5段階＋根拠）で見立てを持つ（`s.impressions[id][target] = {level:-2..2, why, day}`）。発言と投票の指示に「根拠つきの仮説」として見せる（`impressionText`）。
+- 疑われている人の反論（`trackRebuttal`：疑っていた人の名前を出す／反論の言葉。プレイヤーは30字以上なら）を記録し、`codePlan` が疑っていた人に巡ごと2人まで「納得→認めて下げる／納得できない→どの事実と食い違うか／分からない→質問」の番を回す（`rebuttalOf`、名指しへの返事より優先）。
+- 人柄ごとの「考えの改め方」（`flex`）と、セオリー22〜25（見立ての見直し・分からない話・相手の立場で考える・占い先を任せる）。
 
 ## 検討リスト（今は作らない）
 

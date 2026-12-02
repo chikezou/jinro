@@ -36,6 +36,13 @@ export function makeDummy(seed = 7, { errorRate = 0.15 } = {}) {
       const k = meta.knowledge || {};
       const claimed = (meta.claimed || []).length > 0;
       const res = (r, rr) => `${addressOf(id, r.target)}は${r.wolf ? '人狼でした' : '人狼ではありませんでした'}`;
+      // 反論に答える番：半分は納得して見立てを下げる
+      if (meta.topic && /疑いに反論した/.test(meta.topic)) {
+        const m = meta.topic.match(/^(.+?)さんが、疑いに反論した/);
+        const who = m ? Object.keys(NAME).find(k => NAME[k] === m[1]) : null;
+        const ok = chance(0.5);
+        return { gesture: '', face: ok ? 'thinking' : 'normal', speech: ok ? '（ダミー）なるほど、それは確かに筋が通っています。疑いは下げます。' : '（ダミー）その説明では、昨日の投票と食い違います。', claim: null, impressions: who ? [{ target: who, level: ok ? '分からない' : '疑う', why: ok ? '反論に納得した' : '投票と食い違う' }] : [], memo: '' };
+      }
       // 本物の占い師：1日目に名乗り出る
       if (role === 'seer' && meta.mode !== 'last_words' && (!claimed && meta.day >= 1 || (meta.unreported || []).length)) {
         const list = (claimed ? meta.unreported : k.seer) || [];
@@ -87,7 +94,8 @@ export function makeDummy(seed = 7, { errorRate = 0.15 } = {}) {
       }
       if (meta.mode === 'discussion' && meta.day === 1 && !meta.pending && !(meta.rules || []).length && chance(0.12))
         return { gesture: pick(GEST), face: 'thinking', speech: speech + ' 今日はまだ材料が少ないので、サイコロで投票しませんか。', claim: null, proposal: '今日はサイコロで投票する', memo: '' };
-      return { gesture: pick(GEST), face: pick(['normal', 'thinking', 'angry', 'worried', 'smile', 'surprised', 'sad']), speech, claim: null, memo: `${NAME[t]}が気になる。` };
+      const imp = chance(0.5) ? [{ target: pick((meta.alive || []).filter(x => x !== id)) || '', level: pick(['疑う', '強く疑う', '信用寄り']), why: '（ダミー）発言の印象' }] : [];
+      return { impressions: imp, gesture: pick(GEST), face: pick(['normal', 'thinking', 'angry', 'worried', 'smile', 'surprised', 'sad']), speech, claim: null, memo: `${NAME[t]}が気になる。` };
     }
 
     if (kind === 'vote') {
