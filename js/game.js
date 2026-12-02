@@ -408,7 +408,7 @@ export class Game {
     const killed = E.idsOf(s).find(id => s.status[id].state === 'killed' && s.status[id].day === s.day);
     const exiledY = E.idsOf(s).find(id => s.status[id].state === 'exiled' && s.status[id].day === s.day - 1);
     const topics = [];
-    if (s.talks === 1 && s.day === 1) topics.push(s.opener || '最初の一言。気になった人の具体的な言動を一つ挙げ、どう進めたいか提案する', '最初の一言。今回の自分の考え（進め方のこだわりや、最初に気になった人）を言う');
+    if (s.talks === 1 && s.day === 1) topics.push(s.opener || '最初の一言。今日どう進めたいかを1つ提案する', '最初の一言。気になった人の具体的な言動を一つ挙げる', '最初の一言。今回の自分の考え（進め方のこだわりや、最初に気になった人）を言う');
     if (s.talks === 1 && killed) topics.push(`${NAME[killed]}が襲われたことについて、なぜ狙われたと思うかを話す`);
     if (s.talks === 1 && exiledY) topics.push(`昨日${NAME[exiledY]}を追放した判断を振り返る`);
     const narrowing = this.talkProgress() >= 0.75 ? '今日の投票先の候補を絞る。自分が今日投票したい人を一人はっきり挙げ、理由を言う' : '';
@@ -419,11 +419,21 @@ export class Game {
     const replyTopic = ask === 'proposal'
       ? `${NAME[lastSpeech.who]}さんの提案${quote}に、賛成か反対かを、良い点と悪い点を比べて答える（agree に賛否を入れる）。賛成なら、どう進めるかも一言`
       : ask === 'question' ? `${NAME[lastSpeech.who]}さんの皆への問いかけ${quote}に、自分の考えで答える` : '';
-    const replies = ask ? (ask === 'proposal' ? 2 : 1) : 0;
-    const picked = order.slice(0, n);
+    const replies = ask === 'question' ? 1 : 0;
+    // 相談中の提案：決着がつくまで、まだ賛否を言っていない人に一言ずつ聞く（巡ごとに2人まで）
+    const pend = s.pending && s.pending.day === s.day ? s.pending : null;
+    const pendTopic = pend ? `相談中の提案（${NAME[pend.who]}さん「${pend.text}」）に、賛成か反対かを、良い点と悪い点を比べて一言で答える（agree に賛否を入れる）。賛成なら、どう進めるかも一言。そのうえで自分の話を続けてよい` : '';
+    let picked = order.slice(0, n);
+    // まとめ役は、候補を絞る頃に整理役を務める
+    const lead = s.lead && E.alive(s).includes(s.lead.id) && s.lead.id !== HUMAN ? s.lead.id : null;
+    if (lead && narrowing && !picked.includes(lead)) picked = [lead, ...picked.slice(0, n - 1)];
+    else if (lead && narrowing) picked = [lead, ...picked.filter(x => x !== lead)];
+    const needs = pend ? picked.filter(id => id !== pend.who && !pend.yes.includes(id) && !pend.no.includes(id)).slice(0, 2) : [];
     return picked.map((id, i) => ({
       id,
       topic: (lastH && lastH.text.includes(NAME[id]) && i === 0) ? `${NAME[HUMAN]}さんに名指しされたことに答える`
+        : (id === lead && narrowing) ? 'まとめ役として、ここまでの意見を整理し、今日の投票先の候補を2〜3人に絞って皆に示す（理由を添える。決めつけず、反対があれば聞く）'
+        : needs.includes(id) ? pendTopic
         : (i < replies && lastSpeech.who !== id) ? replyTopic
         : topics[i] || narrowing
         || (afterReport ? '報告された結果を受けて、その先（誰を疑うか、どう動くか）を話す。結果そのものは繰り返さない' : '') || (named.has(id) ? '名指しされたことに答える。同じ指摘の繰り返しは避け、話を前に進める' : '直前までの発言に応じ、誰か一人への疑いか信頼を、具体的な根拠つきで述べる'),
@@ -491,13 +501,20 @@ export class Game {
     const s = this.s;
     s.rules = s.rules || [];
     if (s.pending && s.pending.day !== s.day) s.pending = null;
-    const p = s.pending;
+    let p = s.pending;
     const agree = obj && (obj.agree === true || obj.agree === false) ? obj.agree : null;
     const prop = obj && typeof obj.proposal === 'string' ? obj.proposal.trim().replace(/^[「『]|[」』]$/g, '').slice(0, 50) : '';
+    if (p && who !== p.who) p.seen = (p.seen || 0) + 1;
     if (p && who !== p.who && agree !== null && !p.yes.includes(who) && !p.no.includes(who)) {
       (agree ? p.yes : p.no).push(who);
       if (p.yes.length >= 3 && p.yes.length > p.no.length) {
         const rule = { day: s.day, text: p.text, by: p.who, yes: p.yes.slice(), no: p.no.slice() };
+        // まとめ役の提案なら、誰がまとめ役かも決める（提案の中で名前が出た人、いなければ提案した人）
+        if (/(まとめ役|進行役|司会|仕切|リーダー)/.test(p.text)) {
+          const named = E.alive(s).find(x => x !== p.who && p.text.includes(NAME[x]));
+          rule.lead = named || p.who;
+          s.lead = { id: rule.lead, day: s.day };
+        }
         s.rules.push(rule);
         s.pending = null;
         this.push([{ type: 'rule', ...rule }], tag);
@@ -507,8 +524,15 @@ export class Game {
       }
       return;
     }
-    if (prop.length >= 4 && !s.rules.some(r => r.day === s.day && r.text === prop)) {
-      s.pending = { day: s.day, who, text: prop, yes: [who], no: [] };
+    // 決着がつかないまま6人が話したら立ち消え
+    if (p && p.seen >= 6) {
+      s.pending = null;
+      this.push([{ type: 'rule', rejected: true, fizzled: true, day: s.day, text: p.text, by: p.who, yes: p.yes.slice(), no: p.no.slice() }], tag);
+      p = null;
+    }
+    // 相談中の提案があるうちは、新しい提案で上書きしない
+    if (!p && prop.length >= 4 && !s.rules.some(r => r.day === s.day && r.text === prop)) {
+      s.pending = { day: s.day, who, text: prop, yes: [who], no: [], seen: 0 };
     }
   }
 

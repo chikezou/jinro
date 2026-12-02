@@ -52,8 +52,9 @@ export function publicFacts(s) {
   const derived = derivedFacts(s);
   if (derived.length) lines.push('ルールから言えること（推理の材料。名乗り出が本当かどうかは別に考える）：\n' + derived.join('\n'));
   const rules = (s.rules || []);
-  if (rules.length) lines.push('皆で決めたこと（その日の決まり）：\n' + rules.map(r => `- ${r.day}日目：「${r.text}」（${NAME[r.by]}の提案。賛成：${r.yes.map(x => NAME[x]).join('・')}${r.no.length ? '／反対：' + r.no.map(x => NAME[x]).join('・') : ''}）`).join('\n'));
-  if (s.pending && s.pending.day === s.day) lines.push(`【まだ決まっていない提案】${NAME[s.pending.who]}「${s.pending.text}」（賛成：${s.pending.yes.map(x => NAME[x]).join('・')}${s.pending.no.length ? '／反対：' + s.pending.no.map(x => NAME[x]).join('・') : ''}）。賛成が3人以上で反対より多ければ、今日の決まりになる。`);
+  if (rules.length) lines.push('皆で決めたこと（その日の決まり）：\n' + rules.map(r => `- ${r.day}日目：「${r.text}」${r.lead ? `（まとめ役：${NAME[r.lead]}）` : ''}（${NAME[r.by]}の提案。賛成：${r.yes.map(x => NAME[x]).join('・')}${r.no.length ? '／反対：' + r.no.map(x => NAME[x]).join('・') : ''}）`).join('\n'));
+  if (s.lead && s.status[s.lead.id] && s.status[s.lead.id].state === 'alive') lines.push(`まとめ役：${NAME[s.lead.id]}（${s.lead.day}日目に皆で決めた。議論を整理し、投票先の候補を示す役。まとめ役も人狼かもしれないので、言うことをうのみにはしない）`);
+  if (s.pending && s.pending.day === s.day) lines.push(`【まだ決まっていない提案】${NAME[s.pending.who]}「${s.pending.text}」（賛成：${s.pending.yes.map(x => NAME[x]).join('・')}${s.pending.no.length ? '／反対：' + s.pending.no.map(x => NAME[x]).join('・') : ''}）。賛成が3人以上で反対より多ければ、今日の決まりになる。この提案に決着がつくまで、新しい提案は受け付けられない。`);
   const days = [...new Set(s.votes.map(v => v.day))];
   days.forEach(d => {
     [1, 2].forEach(round => {

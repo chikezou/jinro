@@ -105,9 +105,11 @@ function renderStory() {
       }
     } else if (e.type === 'rule') {
       const who = x => x.map(id => NAME[id]).join('・');
-      frag.appendChild(el('span', 'claim rule' + (e.rejected ? ' off' : ''), e.rejected
+      frag.appendChild(el('span', 'claim rule' + (e.rejected ? ' off' : ''), e.fizzled
+        ? `提案は立ち消え：「${e.text}」（賛成：${who(e.yes)}${e.no.length ? '／反対：' + who(e.no) : ''}）`
+        : e.rejected
         ? `提案は見送り：「${e.text}」（反対：${who(e.no)}）`
-        : `皆で決めた：「${e.text}」（${NAME[e.by]}の提案。賛成：${who(e.yes)}）`));
+        : `皆で決めた：「${e.text}」${e.lead ? `（まとめ役：${NAME[e.lead]}）` : ''}（${NAME[e.by]}の提案。賛成：${who(e.yes)}）`));
     } else if (e.type === 'review') {
       const d = el('div', 'review');
       d.appendChild(el('div', 'rv-h', e.title || '対戦レビュー'));

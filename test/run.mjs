@@ -834,10 +834,41 @@ await test('提案への反応：プレイヤーが提案すると、次の巡�
   g.start(1, { mode: 'player', name: 'ケン' });
   await g.night0(); if (g.s.await) g.submitNight(E.alive(g.s).find(x => x !== HUMAN)); await g.morning();
   await g.talk(); await g.talk();
+  g.s.pending = null;
   g.say('提案なんだけど、今日は名乗っていない人の中から投票先を選びませんか？');
   const plan = g.codePlan(4, {}, false);
-  assert.ok(plan[0].topic.includes('ケンさんの提案') && plan[1].topic.includes('ケンさんの提案'), JSON.stringify(plan.map(p => p.topic)));
+  assert.ok(plan[0].topic.includes('相談中の提案（ケンさん「') && plan[1].topic.includes('相談中の提案（ケンさん「'), JSON.stringify(plan.map(p => p.topic)));
   assert.ok(!plan[2].topic.includes('提案'));
+});
+
+await test('提案：決着まで上書きしない・6人で立ち消え・まとめ役は誰かも決まる', async () => {
+  const P = await import('../js/prompts.js');
+  const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(1) });
+  const g = new Game(ai, { storage: null, rng: E.makeRng(1) });
+  g.start(1, {});
+  const s = g.s; s.day = 1; s.phase = 'day';
+  const [a, b, c, d, e2, f, h] = s.ids;
+  g.trackProposal(a, { proposal: 'まとめ役を決めて進めよう' }, '', 't');
+  g.trackProposal(b, { proposal: '今日はサイコロで投票する' }, '', 't');
+  assert.equal(s.pending.text, 'まとめ役を決めて進めよう', '上書きされた');
+  // 賛否を言っていない人に聞き続ける
+  const plan = g.codePlan(4, {}, false);
+  assert.ok(plan.filter(x => x.topic.includes('相談中の提案')).length >= 1);
+  g.trackProposal(c, { agree: true }, '', 't');
+  g.trackProposal(d, { agree: true }, '', 't');
+  const r = s.rules.find(x => x.text === 'まとめ役を決めて進めよう');
+  assert.ok(r && r.lead === a && s.lead.id === a);
+  assert.ok(P.publicFacts(s).includes(`まとめ役：${NM[a]}`));
+  // 候補を絞る頃にはまとめ役が整理する
+  s.talks = 9;
+  const p2 = g.codePlan(4, {}, false);
+  if (g.talkProgress() >= 0.75) assert.equal(p2[0].id, a);
+  // 立ち消え
+  g.trackProposal(b, { proposal: '占い師を名乗る人の結果を比べてから決める' }, '', 't');
+  [c, d, e2, f, h, a].forEach(x => g.trackProposal(x, {}, '', 't'));
+  g.trackProposal(c, {}, '', 't');
+  assert.ok(s.log.some(x => x.type === 'rule' && x.fizzled));
+  assert.equal(s.pending, null);
 });
 
 
