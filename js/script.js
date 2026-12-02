@@ -21,6 +21,8 @@ export const PROLOGUE = [
   sp('aya', 'アヤです。看護師をしています。具合の悪い方がいたら、遠慮なく言ってくださいね。'),
   sp('yuto', 'ユウトです。大学院生です。ルール自体は単純ですよね。合理的に考えれば何とかなるはずです。'),
   sp('tachibana', '橘です。弁護士をしています。事実と推測を分けて話していきましょう。'),
+  sp('aya', 'え……橘さん？　まさか、こんなところで会うなんて。', 'surprised'),
+  sp('tachibana', 'アヤさん。学生のとき以来の再会が、こんな場所だなんて……。', 'worried'),
   sp('ishida', '石田と申します。もう引退しましたが、役所に勤めておりました。皆さん、どうか落ち着いて。'),
   sp('hayakawa', 'ハヤカワ。カメラマン。……で、あんたらこんな茶番に付き合う気？　俺は帰るわ。'),
   g('ハヤカワ様。お勧めはいたしません、と申し上げましたが。'),
@@ -168,7 +170,14 @@ export function prologueFor(s) {
     n('山奥の洋館。暖炉の火がはぜる広間に、十人の男女が集められている。あなたもその一人だ。重い扉が開き、燕尾服の老紳士が静かに入ってきた。'),
     ...PROLOGUE.slice(1, 4),
   ];
-  ['todo', 'yui', 'kuroda', 'misaki', 'ren', 'aya', 'yuto', 'tachibana', 'ishida'].forEach(id => L.push(sp(id, INTRO[id])));
+  ['todo', 'yui', 'kuroda', 'misaki', 'ren', 'aya', 'yuto', 'tachibana', 'ishida'].forEach(id => {
+    L.push(sp(id, INTRO[id]));
+    // アヤと橘は学生時代からの親友。ここで思いがけず再会する
+    if (id === 'tachibana') {
+      L.push(sp('aya', 'え……橘さん？　まさか、こんなところで会うなんて。', 'surprised'));
+      L.push(sp('tachibana', 'アヤさん。学生のとき以来の再会が、こんな場所だなんて……。', 'worried'));
+    }
+  });
   const intro = (s.human && s.human.intro) || `${NAME[HUMAN]}です。よろしくお願いします。`;
   L.push(sp(HUMAN, intro));
   L.push(sp(lv, EXIT[lv][0]));
@@ -180,9 +189,16 @@ export function prologueFor(s) {
   const buddy = pick(['ren', 'ishida', 'kuroda', 'yuto'], 1)[0];
   L.push(sp('todo', `……おかしいな。見てくる。${addressOf('todo', buddy)}、アヤさん、一緒に来てくれ。`));
   L.push(n(`三人が玄関の外へ出ると、門の近くの石畳に、${NAME[lv]}がうつ伏せに倒れていた。`));
-  L.push(sp('aya', `${addressOf('aya', lv)}！　聞こえますか、${addressOf('aya', lv)}！`));
-  L.push(n('アヤが膝をつき、首筋に指を当て、口元に顔を寄せる。長い沈黙のあと、彼女はゆっくりと首を横に振った。'));
-  L.push(sp('aya', '……脈も、呼吸もありません。外傷は見当たらないのに……。', 'sad'));
+  if (lv === 'tachibana') {
+    // 倒れていたのは、再会したばかりの親友
+    L.push(sp('aya', '……嘘でしょう。橘さん、ねえ、橘さん！', 'surprised'));
+    L.push(n('アヤが膝をつき、震える指を首筋に当て、口元に顔を寄せる。長い沈黙のあと、彼女は唇を噛んで、ゆっくりと首を横に振った。'));
+    L.push(sp('aya', '……脈も、呼吸もありません。外傷は見当たらないのに……どうして。', 'sad'));
+  } else {
+    L.push(sp('aya', `${addressOf('aya', lv)}！　聞こえますか、${addressOf('aya', lv)}！`));
+    L.push(n('アヤが膝をつき、首筋に指を当て、口元に顔を寄せる。長い沈黙のあと、彼女はゆっくりと首を横に振った。'));
+    L.push(sp('aya', '……脈も、呼吸もありません。外傷は見当たらないのに……。', 'sad'));
+  }
   L.push(sp(buddy, SHOCK[buddy]));
   L.push(sp('todo', 'くそっ……！　なんなんだ、これは。', 'angry'));
   L.push(n('三人が戻ると、広間に残っていた者たちは、その顔色だけで何が起きたかを悟った。'));

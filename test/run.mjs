@@ -153,14 +153,14 @@ await test('情報の分離：人物ごとの呼び出しに他人の秘密が�
       assert.ok(!text.includes('配役：'), `${c.kind} に配役が入っている`);
       if (c.kind === 'director' || c.kind === 'gm') {
         assert.ok(!text.includes('あなたの役職'), `${c.kind} に役職が入っている`);
-        PLAYERS.forEach(p => assert.ok(!text.includes(p.relations), `${c.kind} に人間関係が入っている`));
+        PLAYERS.filter(p => p.relations.includes('知らない')).forEach(p => assert.ok(!text.includes(p.relations), `${c.kind} に人間関係が入っている`));
         continue;
       }
       if (c.kind === 'night_wolves') continue;
       // 人物の呼び出し：本人を特定して、他人の人間関係・役職が入っていないか
       const me = PLAYERS.find(p => text.includes(`あなたは${p.name}（`));
       assert.ok(me, `${c.kind} の本人が分からない`);
-      PLAYERS.filter(p => p.id !== me.id).forEach(p => assert.ok(!text.includes(p.relations), `${me.name}の呼び出しに${p.name}の人間関係`));
+      PLAYERS.filter(p => p.id !== me.id && p.relations.includes('知らない')).forEach(p => assert.ok(!text.includes(p.relations), `${me.name}の呼び出しに${p.name}の秘密の人間関係`));
       assert.equal(text.split('あなたの役職').length - 1, 1, '役職が複数入っている');
       if (s.roles[me.id] !== 'wolf') assert.ok(!text.includes('仲間の人狼は'), `${me.name}に人狼の仲間情報`);
       if (s.roles[me.id] !== 'seer') assert.ok(!text.includes('あなたの占い結果'), `${me.name}に占い結果`);
@@ -1403,6 +1403,25 @@ await test('費用：OpenRouter には1ゲームごとの session_id を付け�
   await ai.raw('vote', [{ role: 'system', content: 'a<<<CACHE>>>b' }, { role: 'user', content: 'c' }], {});
   assert.equal(body.session_id, g.s.sessionId);
   assert.deepEqual(body.messages.map(m => m.content), ['a', 'b\n\nc']);
+});
+
+await test('間柄：親子と親友だけ。親友はプロローグで再会し、皆が知っている', async () => {
+  const P = await import('../js/prompts.js');
+  const { prologueFor, PROLOGUE } = await import('../js/script.js');
+  assert.ok(PLAYERS.filter(p => !['todo', 'yui', 'aya', 'tachibana'].includes(p.id)).every(p => p.relations === '全員と初対面。'));
+  assert.ok(!PLAYERS.some(p => /元恋人|顧問|旧知/.test(p.relations + p.persona + p.actor)));
+  const s = E.newGame(3); s.day = 1;
+  assert.ok(P.publicFacts(s).includes('藤堂とユイは親子。アヤと橘は学生時代からの親友'));
+  assert.ok(PROLOGUE.some(e => e.who === 'aya' && e.text.includes('橘さん？')));
+  for (const lv of LEAVERS) {
+    const L = prologueFor(E.newGame(1, { mode: 'player', name: 'ケン', leaver: lv }));
+    assert.ok(L.some(e => e.who === 'tachibana' && e.text.includes('アヤさん。学生のとき')));
+    if (lv === 'tachibana') assert.ok(L.some(e => e.who === 'aya' && e.text.includes('嘘でしょう')));
+  }
+  // 橘が館を出たら、親友のアヤの心に残る
+  const s2 = E.newGame(1, { mode: 'player', name: 'ケン', leaver: 'tachibana' }); s2.day = 1;
+  assert.ok(!P.publicFacts(s2).includes('アヤと橘'));
+  assert.ok(P.speechMessages(s2, 'aya', { topic: 'x' }).map(m => m.content).join('').includes('その橘さんは、プロローグで館を出て死んでしまった'));
 });
 
 console.log(`\n${passed} passed`);

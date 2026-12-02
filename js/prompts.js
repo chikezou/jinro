@@ -21,6 +21,10 @@ export const claimResult = (role, r) => (role === 'guard' ? `${NAME[r.target]}�
 export function publicFacts(s) {
   const lines = [];
   lines.push(`現在：${s.day}日目（${phaseLabel(s)}）`);
+  // 全員が知っている間柄（それ以外は全員初対面）
+  const known = [['todo', 'yui', '親子'], ['aya', 'tachibana', '学生時代からの親友']].filter(([a, b]) => s.status[a] && s.status[b])
+    .map(([a, b, r]) => `${NAME[a]}と${NAME[b]}は${r}`);
+  if (known.length) lines.push(`全員が知っている間柄：${known.join('。')}（ほかは全員初対面）。親しい間柄は、かばい合っていないかを見られることもあるが、それだけでは手がかりにならない`);
   lines.push('参加者：' + idsOf(s).map(id => {
     const st = s.status[id];
     const tag = st.state === 'alive' ? '生存' : st.state === 'exiled' ? `${st.day}日目に追放` : `${st.day}日目の朝に死亡`;
@@ -187,7 +191,7 @@ function selfSheet(s, id) {
   const human = s.human ? `\n${NAME[HUMAN]}さんは今夜初めて会った人。あなたは何も知らない。` : '';
   return `あなたは${p.name}（${p.age}歳・${p.job}）。
 人柄：${p.persona}
-人間関係：${p.relations}（自分から言わない限り、他の人は知らない。今日まで話題にしていないなら、軽々しく明かさない）${lost}${human}${flavorText(s, id)}
+人間関係：${p.relations}${lost}${human}${flavorText(s, id)}
 口調：${p.speech}
 話す長さの癖：${p.talk || 'ふつう'}
 考えの改め方：${p.flex || '根拠に納得すれば改める'}
