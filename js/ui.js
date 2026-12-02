@@ -721,3 +721,14 @@ $('new-game').onclick = async () => {
 // 開発用
 window.__game = game;
 window.__E = E;
+
+// 発言欄：Enter で送る（Shift+Enter で改行。変換中の Enter は送らない）。内容に合わせて高さを広げる
+{
+  const ta = $('ask-input');
+  const fit = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, window.innerHeight * 0.4) + 'px'; };
+  ta.addEventListener('input', fit);
+  ta.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); $('ask').requestSubmit(); }
+  });
+  $('ask').addEventListener('submit', () => setTimeout(fit, 0));
+}
