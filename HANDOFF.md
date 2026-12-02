@@ -50,6 +50,14 @@ WorldOS 版の問題（秘密の漏れ、知識の忘却、物語が勝手に進
 - 疑われている人の反論（`trackRebuttal`：疑っていた人の名前を出す／反論の言葉。プレイヤーは30字以上なら）を記録し、`codePlan` が疑っていた人に巡ごと2人まで「納得→認めて下げる／納得できない→どの事実と食い違うか／分からない→質問」の番を回す（`rebuttalOf`、名指しへの返事より優先）。
 - 人柄ごとの「考えの改め方」（`flex`）と、セオリー22〜25（見立ての見直し・分からない話・相手の立場で考える・占い先を任せる）。
 
+## Claude版（2026-12-03 試作）
+
+- 同じコードを Claude のアーティファクトとしても公開している：https://claude.ai/artifact/GC5kQBKm2Kor8HchLvWg8g（slug `7b053006-360f-49ca-a50b-f94c3f882b71`、能力 `sample` を宣言済み）。
+- Claude の中で開くと `window.claude.use('sample')` が使え、接続先「Claude」が出る（初回は既定）。呼び出しは遊ぶ人の Claude のプランの利用枠。`ai.js` の `rawClaude`：system を最初の user にまとめ（`toSampleInput`）、`cache:false`、台詞は `claudeModel`（opus/sonnet/auto）、軽い用事は `claudeLight`、考える量は `effort`。利用上限（rate_limited）は1回だけ20秒待ってやり直す。
+- 今日の呼び出し回数・ゲーム数・上限に達した時点・使われたモデルを、このブラウザの保存領域に数えて盤面に表示（`readDaily`）。
+- 直したら：GitHub に push（Web版）＋ `publish_files` で同じ11ファイルを同じ slug に公開し直す（Claude版）。
+- Claude版ではファイルのダウンロードが使えないので、「記録を書き出す」は動かない（必要なら `downloads` 能力を宣言する）。
+
 ## 検討リスト（今は作らない）
 
 - **テンポ**：有料モデルでは投票を9人同時に呼ぶ。次の巡を先読みする（発言したら捨てる）。台詞を書きながら表示する。
