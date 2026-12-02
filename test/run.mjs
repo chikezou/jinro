@@ -1387,7 +1387,7 @@ await test('見立てと反論：見立ては根拠つきで残り、反論さ�
   assert.equal(s.rebuttals.length, 0);
   // 新しいセオリー
   const { THEORY } = await import('../js/data.js');
-  ['22. 見立ての見直し', '23. 分からない話', '24. 相手の立場で考える', '25. 占い先を任せる'].forEach(t => assert.ok(THEORY.includes(t), t));
+  ['22. 見立ての見直し', '23. 分からない話', '24. 相手の立場で考える', '25. 占い先を任せる', '26. 身内や親しい人'].forEach(t => assert.ok(THEORY.includes(t), t));
   assert.ok(sys.includes('考えの改め方'));
 });
 
