@@ -1,4 +1,4 @@
-import { AI, DEFAULT_SETTINGS, loadKey, saveKey, startLogin, finishLogin, listModels, freeQuota } from './ai.js';
+import { AI, DEFAULT_SETTINGS, loadKey, saveKey, startLogin, finishLogin, listModels, freeQuota, claudeSample, readDaily } from './ai.js';
 import { Game } from './game.js';
 import { makeDummy } from './dummy.js';
 import { NAME, ROLES, PLAYERS, pointsFor, HUMAN } from './data.js';
@@ -17,9 +17,20 @@ function avImg(id, face, cls = 'av') { const i = el('img', cls); i.src = avatar(
 const $ = id => document.getElementById(id);
 const SETTINGS_KEY = 'jinro.settings.v1';
 
-let settings = { ...DEFAULT_SETTINGS, firstTime: 'yes', ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') };
+// Claude の中（サンドボックス）では保存領域が使えないことがある
+const LS = (() => { try { const k = '__jinro_t'; localStorage.setItem(k, k); localStorage.removeItem(k); return localStorage; } catch { return null; } })();
+const savedSettings = (() => { try { return JSON.parse((LS && LS.getItem(SETTINGS_KEY)) || '{}'); } catch { return {}; } })();
+let settings = { ...DEFAULT_SETTINGS, firstTime: 'yes', ...savedSettings };
 const ai = new AI(settings, { dummy: makeDummy(Date.now() % 100000) });
-const game = new Game(ai, { onUpdate: render });
+const game = new Game(ai, { onUpdate: render, storage: LS });
+// Claude の中で開かれていたら、接続先「Claude」を出す（初めてなら既定にする）
+let inClaude = false;
+claudeSample().then(sm => {
+  inClaude = !!sm;
+  if (inClaude && !savedSettings.provider) { settings.provider = 'claude'; saveSettings(); }
+  try { syncSettingsUI(); } catch { /* */ }
+  render();
+});
 game.firstTime = settings.firstTime !== 'no';
 game.load();
 
@@ -31,7 +42,7 @@ setInterval(() => { if (waitInfo) renderStory(); }, 1000);
 let lastLogLen = -1;
 
 function saveSettings() {
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  try { LS && LS.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* */ }
   ai.settings = { ...DEFAULT_SETTINGS, ...settings };
   game.firstTime = settings.firstTime !== 'no';
 }
@@ -308,6 +319,11 @@ function mySection(s) {
 
 function providerLabel() {
   if (settings.provider === 'dummy') return '接続先：ダミー（AIは呼んでいません）';
+  if (settings.provider === 'claude') {
+    const d = readDaily();
+    const names = { opus: 'Opus 5.5', sonnet: 'Sonnet 5.5', haiku: 'Haiku 5.5', auto: 'おまかせ' };
+    return `接続先：Claude（台詞 ${names[settings.claudeModel] || settings.claudeModel}／軽い用事 ${names[settings.claudeLight] || settings.claudeLight}）${inClaude ? '' : '　※Claude の中で開いていないため使えません'}。このブラウザで今日 ${d.calls} 回・${d.games} ゲーム${d.limitAt ? `。上限に達したのは ${d.limitAt.calls} 回目（${d.limitAt.games} ゲーム目、${d.limitAt.time}）` : ''}${Object.keys(d.models).length ? '。使われたモデル：' + Object.entries(d.models).map(([m, n]) => `${m} ${n}回`).join('、') : ''}`;
+  }
   if (settings.provider === 'openrouter') return `接続先：OpenRouter ${loadKey() ? '' : '（未ログイン）'}　${settings.model || 'モデル未選択'}`;
   if (settings.provider === 'ollama') return `接続先：ローカル　${settings.ollamaModel}`;
   return `接続先：自分のキー　${settings.model || 'モデル未選択'}`;
@@ -527,6 +543,7 @@ function startGame(mode) {
 function alertText(t) { notice = t; render(); notice = ''; }
 
 function readyToCall() {
+  if (settings.provider === 'claude') return inClaude;
   if (settings.provider === 'openrouter') return !!loadKey() && !!String(settings.model || settings.lightModel || '').trim();
   if (settings.provider === 'custom') return !!settings.customUrl && !!String(settings.model || settings.lightModel || '').trim();
   return true;
@@ -609,7 +626,7 @@ const form = $('settings-form');
 function openSettings() {
   const f = form.elements;
   form.querySelectorAll('input[name=provider]').forEach(r => { r.checked = r.value === settings.provider; });
-  ['model', 'fallbackModels', 'lightModel', 'reasoning', 'reasoningLight', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'keyLimit', 'speakersPerRound', 'director', 'firstTime', 'nudgeAfter'].forEach(k => { if (f[k]) f[k].value = settings[k] ?? DEFAULT_SETTINGS[k] ?? ''; });
+  ['model', 'fallbackModels', 'lightModel', 'reasoning', 'reasoningLight', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'keyLimit', 'speakersPerRound', 'director', 'firstTime', 'nudgeAfter', 'claudeModel', 'claudeLight', 'claudeEffort', 'claudeEffortLight'].forEach(k => { if (f[k]) f[k].value = settings[k] ?? DEFAULT_SETTINGS[k] ?? ''; });
   f.showSecrets.checked = !!settings.showSecrets;
   syncSettingsUI();
   $('settings').showModal();
@@ -623,11 +640,13 @@ function syncSettingsUI() {
     if (q && typeof q.remaining === 'number') $('or-status').textContent += `　今日の無料モデルの残り：${q.remaining}／${q.limit}回（日本時間9時にリセット）`;
   });
   $('or-logout').hidden = !k;
+  $('provider-claude').hidden = !inClaude && settings.provider !== 'claude';
+  $('claude-daily').textContent = settings.provider === 'claude' ? providerLabel() : '';
 }
 form.addEventListener('change', () => {
   const f = form.elements;
   settings.provider = form.querySelector('input[name=provider]:checked')?.value || settings.provider;
-  ['model', 'fallbackModels', 'lightModel', 'reasoning', 'reasoningLight', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'keyLimit', 'director', 'firstTime', 'nudgeAfter'].forEach(k => { if (f[k]) settings[k] = f[k].value; });
+  ['model', 'fallbackModels', 'lightModel', 'reasoning', 'reasoningLight', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'keyLimit', 'director', 'firstTime', 'nudgeAfter', 'claudeModel', 'claudeLight', 'claudeEffort', 'claudeEffortLight'].forEach(k => { if (f[k]) settings[k] = f[k].value; });
   settings.speakersPerRound = Math.max(2, Math.min(6, +f.speakersPerRound.value || 4));
   settings.showSecrets = f.showSecrets.checked;
   saveSettings();

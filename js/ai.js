@@ -16,6 +16,10 @@ export const DEFAULT_SETTINGS = {
   ollamaModel: 'qwen2.5:7b',
   keyStore: 'local', // 'local' | 'session'
   keyLimit: '5', // ログイン時に作るキーの利用上限（ドル）。'none' で上限なし
+  claudeModel: 'opus', // Claude の中で動くとき：台詞などのモデル opus | sonnet | auto
+  claudeLight: 'haiku', // Claude の中で動くとき：軽い用事のモデル haiku | sonnet | auto
+  claudeEffort: 'auto', // 台詞などの考える量 auto | low | medium | high
+  claudeEffortLight: 'low',
   speakersPerRound: 4,
   nudgeAfter: '2', // GM が投票を促すまでの、1人あたりの平均発言回数
   director: 'code', // 'code'（呼び出しを節約）| 'ai'
@@ -84,6 +88,39 @@ export async function listModels() {
   })).sort((a, b) => (b.free - a.free) || a.id.localeCompare(b.id));
 }
 
+// ---------- Claude の中（アーティファクト）で動いているとき ----------
+// 遊ぶ人自身の Claude で呼ぶ（初回に同意を求められる）。GitHub Pages など外で開いたときは使えない
+export const CLAUDE_MODELS = { opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5' };
+let samplePromise = null;
+export function claudeSample() {
+  if (!samplePromise) {
+    samplePromise = (async () => {
+      try {
+        const c = typeof window !== 'undefined' ? window.claude : null;
+        if (!c || typeof c.use !== 'function') return null;
+        return (await c.use('sample')) || null;
+      } catch { return null; }
+    })();
+  }
+  return samplePromise;
+}
+// system を最初の user にまとめる（sample は user／assistant だけを受け付ける）
+export function toSampleInput(messages) {
+  const sys = messages.filter(m => m.role === 'system').map(m => String(m.content).split('<<<CACHE>>>').join('')).join('\n\n');
+  const rest = messages.filter(m => m.role !== 'system').map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content) }));
+  if (!rest.length || rest[0].role !== 'user') rest.unshift({ role: 'user', content: '' });
+  rest[0] = { role: 'user', content: (sys ? sys + '\n\n' : '') + rest[0].content };
+  return rest;
+}
+// このブラウザでの、今日の Claude の呼び出し回数（1日に何ゲーム遊べるかを見るため）
+const DAILY = 'jinro-claude-daily';
+function today() { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; }
+export function readDaily() {
+  try { const d = JSON.parse(localStorage.getItem(DAILY) || 'null'); return d && d.date === today() ? d : { date: today(), calls: 0, games: 0, models: {}, limitAt: null }; }
+  catch { return { date: today(), calls: 0, games: 0, models: {}, limitAt: null }; }
+}
+export function bumpDaily(f) { const d = readDaily(); f(d); try { localStorage.setItem(DAILY, JSON.stringify(d)); } catch { /* */ } return d; }
+
 // ---------- 呼び出し ----------
 
 export class AI {
@@ -123,6 +160,7 @@ export class AI {
       this.onCall && this.onCall({ kind, messages, text, usage: { prompt_tokens: estTokens(messages), completion_tokens: estTokens(text) }, ms: Date.now() - t0, attempt, dummy: true });
       return text;
     }
+    if (this.settings.provider === 'claude') return this.rawClaude(kind, messages, meta, attempt, t0);
     const ep = this.endpoint(kind);
     if (!ep.model) throw new Error('モデルが選ばれていません。「設定」の「モデル」欄に、使うモデル名（例：deepseek/deepseek-v4-flash）を入れてください');
     if (ep.url.includes('openrouter.ai') && !ep.key) throw new Error('OpenRouter にログインしていません');
@@ -178,6 +216,47 @@ export class AI {
     const j = await r.json();
     const text = j.choices?.[0]?.message?.content || '';
     this.onCall && this.onCall({ kind, messages, text, model: j.model || body.model || '', usage: j.usage || { prompt_tokens: estTokens(messages), completion_tokens: estTokens(text) }, ms: Date.now() - t0, attempt });
+    return text;
+  }
+
+  async rawClaude(kind, messages, meta, attempt, t0) {
+    const sample = await claudeSample();
+    if (!sample) throw new Error('Claude を呼べません。このページを Claude の中（claude.ai）で開いているときだけ使えます。外で開いているときは、設定で OpenRouter を選んでください');
+    const s = this.settings;
+    const light = LIGHT_KINDS.includes(kind);
+    const pick = light ? s.claudeLight : s.claudeModel;
+    const opts = { cache: false, modelTier: light ? 'quick' : pick === 'opus' ? 'complex' : 'default' };
+    if (CLAUDE_MODELS[pick]) opts.model = CLAUDE_MODELS[pick];
+    const eff = light ? s.claudeEffortLight : s.claudeEffort;
+    if (['low', 'medium', 'high'].includes(eff)) opts.effort = eff;
+    const input = toSampleInput(messages);
+    let res = null, err = null;
+    for (let i = 0; i < 2; i++) {
+      try { res = await sample(input, opts); err = null; break; }
+      catch (e) {
+        err = e;
+        if (e && e.code === 'rate_limited' && i === 0) {
+          // 混んでいるだけのこともあるので、1回だけ間を空けてやり直す（繰り返さない）
+          this.onWait && this.onWait(20, 1, 1, 'Claude');
+          await sleep(20000);
+          this.onWait && this.onWait(0);
+          continue;
+        }
+        break;
+      }
+    }
+    if (err) {
+      if (err.code === 'rate_limited') {
+        const d = bumpDaily(d => { if (!d.limitAt) d.limitAt = { calls: d.calls, games: d.games, time: new Date().toLocaleTimeString('ja-JP') }; });
+        throw new Error(`Claude の利用上限に達しました（このブラウザで今日 ${d.calls} 回目の呼び出し）。しばらく時間をおいてから続けてください。ゲームは途中から再開できます`);
+      }
+      if (err.code === 'not_granted') throw new Error('Claude を呼ぶ許可がありません。ページの確認に「許可」で答えてから、もう一度押してください');
+      throw new Error(`Claude の呼び出しに失敗しました${err.message ? '：' + err.message : ''}`);
+    }
+    const text = String(res && res.text || '');
+    const model = String((res && (res.modelApplied || res.model)) || opts.model || opts.modelTier);
+    bumpDaily(d => { d.calls++; d.models[model] = (d.models[model] || 0) + 1; });
+    this.onCall && this.onCall({ kind, messages, text, model, usage: { prompt_tokens: estTokens(messages), completion_tokens: estTokens(text) }, ms: Date.now() - t0, attempt, claude: true, truncated: !!(res && res.truncated) });
     return text;
   }
 

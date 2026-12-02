@@ -1,4 +1,5 @@
 // 進行役。コードが段階を決め、必要なときだけ AI を呼ぶ。
+import * as AIM from './ai.js';
 import { NAME, ROLES, BANNED, BANNED_RE, PLAYERS, byId, addressOf, HUMAN, setHumanName } from './data.js';
 import * as E from './engine.js';
 import * as P from './prompts.js';
@@ -31,6 +32,7 @@ export class Game {
   clear() { this.s = null; this.storage && this.storage.removeItem(SAVE); this.onUpdate(); }
 
   recordCall(c) {
+    if (c.claude && this.s && !this.s.claudeCounted) { this.s.claudeCounted = true; AIM.bumpDaily(d => { d.games++; }); }
     this.calls.push({ ...c, day: this.s?.day, t: Date.now() });
     if (this.calls.length > 300) this.calls.shift();
     if (!this.s) return;
@@ -843,6 +845,7 @@ export class Game {
   concurrency() {
     const st = this.ai.settings;
     if (st.provider === 'dummy') return 3;
+    if (st.provider === 'claude') return 2; // 遊ぶ人の Claude の利用枠を一度に使い込まない
     const m = st.provider === 'ollama' ? '' : String(st.model || '');
     if (st.provider === 'ollama') return 1;
     return m.endsWith(':free') ? 2 : 4;
