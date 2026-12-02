@@ -1424,4 +1424,25 @@ await test('間柄：親子と親友だけ。親友はプロローグで再会�
   assert.ok(P.speechMessages(s2, 'aya', { topic: 'x' }).map(m => m.content).join('').includes('その橘さんは、プロローグで館を出て死んでしまった'));
 });
 
+await test('書き直しの記録：理由・場面・結末・下書きが残り、書き出しに入る', async () => {
+  const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(1) });
+  const g = new Game(ai, { storage: null, rng: E.makeRng(1) });
+  g.start(1, {});
+  await g.night0(); await g.morning();
+  let n = 0;
+  const orig = ai.json.bind(ai);
+  ai.json = async (kind, msgs, meta) => {
+    if (kind !== 'speech') return orig(kind, msgs, meta);
+    n++;
+    return n === 1 ? { speech: 'これはCOです。', claim: null, memo: '' } : { speech: '黒田さんの発言が少し気になります。', claim: null, memo: '' };
+  };
+  const id = E.alive(g.s)[0];
+  await g.speak(id, { mode: 'discussion', topic: 'x' }, 't');
+  const r = g.s.usage.redo;
+  assert.ok(r && r.count === 1 && r.outcome.fixedByRedo === 1, JSON.stringify(r));
+  assert.ok(Object.keys(r.byReason).length >= 1 && r.byMode.discussion === 1);
+  assert.ok(r.samples[0].draft.includes('CO') && r.samples[0].problems.length);
+  assert.ok(g.exportRecord().usage.redo.count === 1);
+});
+
 console.log(`\n${passed} passed`);

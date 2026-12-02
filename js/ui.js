@@ -264,6 +264,7 @@ function renderBoard() {
   const kinds = Object.entries(u.byKind).map(([k, n]) => `${KIND[k] || k} ${n}`).join('、');
   parts.push(sec('AIの呼び出し', [
     el('p', 'usage', `${u.calls}回（作り直し ${u.rejected || 0}）`),
+    ...(u.redo && u.redo.count ? [el('p', 'note', '書き直しの主な理由：' + Object.entries(u.redo.byReason).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${k}（${n}）`).join('、'))] : []),
     el('p', 'note usage', `入力 ${u.promptTokens.toLocaleString()}（うちキャッシュ ${(u.cachedTokens || 0).toLocaleString()}）／出力 ${u.completionTokens.toLocaleString()}（うち考えた分 ${(u.reasoningTokens || 0).toLocaleString()}）トークン`),
     el('p', 'usage', u.cost ? `費用 $${u.cost.toFixed(3)}（1回平均 $${(u.cost / Math.max(1, u.calls)).toFixed(4)}）` : ''),
     el('p', 'note', kinds || ''),

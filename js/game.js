@@ -484,14 +484,24 @@ export class Game {
     const base = P.speechMessages(s, id, opt);
     let msgs = base;
     let obj = null, v = null;
+    let redone = false;
     for (let attempt = 0; attempt < 2; attempt++) {
       obj = await this.ai.json('speech', msgs, this.dummyMeta(id, opt));
       v = this.checkSpeech(id, obj, opt);
       if (v.ok) break;
       s.usage.rejected = (s.usage.rejected || 0) + 1;
+      this.noteRedo(id, opt, obj, v, attempt);
+      if (attempt === 0) redone = true;
+      if (attempt === 1) break; // 2回目も通らなければ、自動の手直しへ（3回目は呼ばない）
       msgs = [...base, { role: 'assistant', content: JSON.stringify(obj) }, { role: 'user', content: '次の点を直して、JSON を作り直してください：\n- ' + v.problems.join('\n- ') }];
     }
+    const outcome = v.ok ? (redone ? 'fixedByRedo' : 'ok') : null;
     if (!v.ok) v = this.autoFix(id, obj, v);
+    if (redone || outcome === null) {
+      const r = this.redoStats();
+      const k = outcome || (v.speech ? 'autoFixed' : 'dropped');
+      r.outcome[k] = (r.outcome[k] || 0) + 1;
+    }
     if (!v.speech) {
       // 採用できなかった発言は記録して、画面にも短く出す（黙って消さない）
       const d = (s.usage.dropped = s.usage.dropped || {});
@@ -519,6 +529,24 @@ export class Game {
       s.gmAskedRound = `${s.day}-${s.talks}`;
       await this.gmPublic(id, q, tag);
     }
+  }
+
+  // ---------- 書き直しの記録（どのチェックで書き直しになったかを、記録の書き出しで分析するため） ----------
+  redoStats() {
+    const u = this.s.usage;
+    return (u.redo = u.redo || { count: 0, byReason: {}, byMode: {}, outcome: {}, samples: [] });
+  }
+  noteRedo(id, opt, obj, v, attempt) {
+    const r = this.redoStats();
+    r.count++;
+    const mode = (opt && opt.mode) || 'discussion';
+    r.byMode[mode] = (r.byMode[mode] || 0) + 1;
+    (v.problems || ['応答が読めなかった']).forEach(p => {
+      const key = String(p).replace(/[（(「].*$/, '').slice(0, 40); // 理由の種類（人名などの前まで）
+      r.byReason[key] = (r.byReason[key] || 0) + 1;
+    });
+    r.samples.push({ who: id, day: this.s.day, mode, attempt, problems: (v.problems || []).map(p => String(p).slice(0, 160)), draft: String((obj && obj.speech) || '').slice(0, 160), claim: obj && obj.claim ? obj.claim : null, topic: String((opt && opt.topic) || '').slice(0, 80) });
+    if (r.samples.length > 60) r.samples.shift();
   }
 
   // ---------- 見立てと反論 ----------
