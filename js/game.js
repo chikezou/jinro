@@ -24,6 +24,7 @@ export class Game {
   // ---------- 保存 ----------
   load() {
     try { const t = this.storage && this.storage.getItem(SAVE); this.s = t ? JSON.parse(t) : null; } catch { this.s = null; }
+    if (this.s && this.s.sessionId) this.ai.sessionId = this.s.sessionId;
     if (this.s && !this.s.ids) this.s = null; // 古い形式の保存は読まない
     if (this.s && this.s.human) setHumanName(this.s.human.name);
     return this.s;
@@ -229,6 +230,8 @@ export class Game {
   // opt: { mode: 'detective' | 'player', name, intro, leaver }
   start(seed, opt = {}) {
     this.s = E.newGame(seed, opt);
+    this.s.sessionId = `jinro-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    this.ai.sessionId = this.s.sessionId;
     if (this.s.human) setHumanName(this.s.human.name);
     this.calls = [];
     this.header('プロローグ');

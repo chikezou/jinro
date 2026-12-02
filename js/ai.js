@@ -173,6 +173,8 @@ export class AI {
       if (eff === 'none') body.reasoning = { effort: 'none' };
     }
     if (ep.url.includes('openrouter.ai')) body.usage = { include: true };
+    // 1ゲームの呼び出しを同じ提供元に送り続け、キャッシュを効かせる
+    if (ep.url.includes('openrouter.ai') && this.sessionId) body.session_id = String(this.sessionId).slice(0, 256);
     const fb = String(this.settings.fallbackModels || '').split(/[,\s、]+/).map(m => m.trim()).filter(m => m && m !== ep.model);
     if (ep.url.includes('openrouter.ai') && fb.length) body.models = [ep.model, ...fb].slice(0, 3); // 混雑時に自動で切り替え
     let r = await this.post(ep, body);
@@ -308,6 +310,25 @@ export const LIGHT_KINDS = ['vote', 'night_seer', 'night_guard', 'night_wolves',
 // プロンプトキャッシュの目印を処理する。Claude なら目印の前を cache_control 付きの別ブロックにする
 export function prepareMessages(messages, model) {
   const claude = /anthropic\/|claude/i.test(String(model || ''));
+  if (!claude) {
+    // Claude 以外（Gemini など）：全員共通の部分だけを system に置き、一人ずつ違う部分は最初の user の先頭へ移す。
+    // Gemini は最初の system を丸ごとキャッシュの単位にするので、変わる部分が混ざるとキャッシュが効かない
+    const out = [];
+    let carry = '';
+    messages.forEach(m => {
+      if (m.role === 'system' && typeof m.content === 'string' && m.content.includes('<<<CACHE>>>')) {
+        const [a, ...rest] = m.content.split('<<<CACHE>>>');
+        out.push({ ...m, content: a.trimEnd() });
+        carry = rest.join('').trim();
+        return;
+      }
+      const c = typeof m.content === 'string' ? m.content.split('<<<CACHE>>>').join('') : m.content;
+      if (carry && m.role === 'user' && typeof c === 'string') { out.push({ ...m, content: carry + '\n\n' + c }); carry = ''; return; }
+      out.push({ ...m, content: c });
+    });
+    if (carry) out.push({ role: 'user', content: carry });
+    return out;
+  }
   return messages.map(m => {
     if (typeof m.content !== 'string' || !m.content.includes('<<<CACHE>>>')) return m;
     const [a, ...rest] = m.content.split('<<<CACHE>>>');

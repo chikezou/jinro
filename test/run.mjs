@@ -898,6 +898,17 @@ await test('費用：Claude では共通部分にキャッシュの目印が付�
   blocks.forEach(b => assert.equal(b[0].text, blocks[0][0].text, '共通部分が呼び出しごとに違う'));
   const plain = prepareMessages(list[0], 'google/gemini-2.5-flash')[0].content;
   assert.ok(typeof plain === 'string' && !plain.includes('<<<CACHE>>>'));
+  // Gemini など：system は全員・全種類で同じ共通部分だけ。一人ずつの部分は最初の user の先頭へ
+  const gem = list.map(m => prepareMessages(m, 'google/gemini-3.7-flash'));
+  gem.forEach((g, i) => {
+    assert.equal(g[0].role, 'system');
+    assert.equal(g[0].content, gem[0][0].content, 'system が呼び出しごとに違う');
+    assert.ok(!g.some(m => String(m.content).includes('<<<CACHE>>>')));
+    assert.equal(g[1].role, 'user');
+    const tail = list[i][0].content.split('<<<CACHE>>>')[1].trim();
+    assert.ok(g[1].content.startsWith(tail.slice(0, 50)) && g[1].content.includes(list[i][1].content.slice(0, 50)));
+  });
+  assert.equal(gem[0][0].content, blocks[0][0].text.trimEnd());
   // 軽い用事は lightModel に回る
   const ai = new AIc({ provider: 'openrouter', model: 'anthropic/claude-sonnet-5.5', lightModel: 'anthropic/claude-haiku-5.5' });
   assert.equal(ai.endpoint('vote').model, 'anthropic/claude-haiku-5.5');
@@ -1378,6 +1389,20 @@ await test('見立てと反論：見立ては根拠つきで残り、反論さ�
   const { THEORY } = await import('../js/data.js');
   ['22. 見立ての見直し', '23. 分からない話', '24. 相手の立場で考える', '25. 占い先を任せる'].forEach(t => assert.ok(THEORY.includes(t), t));
   assert.ok(sys.includes('考えの改め方'));
+});
+
+await test('費用：OpenRouter には1ゲームごとの session_id を付ける', async () => {
+  const { AI: AIc } = await import('../js/ai.js');
+  const ai = new AIc({ provider: 'openrouter', model: 'google/gemini-3.7-flash' });
+  const g = new Game(ai, { storage: null, rng: E.makeRng(1) });
+  g.start(1, {});
+  assert.ok(ai.sessionId && ai.sessionId === g.s.sessionId);
+  let body = null;
+  ai.post = async (ep, b) => { body = b; return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: '{}' } }], usage: {} }) }; };
+  ai.endpoint = () => ({ url: 'https://openrouter.ai/api/v1/chat/completions', key: 'sk-test', model: 'google/gemini-3.7-flash' });
+  await ai.raw('vote', [{ role: 'system', content: 'a<<<CACHE>>>b' }, { role: 'user', content: 'c' }], {});
+  assert.equal(body.session_id, g.s.sessionId);
+  assert.deepEqual(body.messages.map(m => m.content), ['a', 'b\n\nc']);
 });
 
 console.log(`\n${passed} passed`);
