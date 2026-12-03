@@ -136,7 +136,10 @@ details.qa .a p { margin: 0 0 10px; }
 .toc { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 18px 0 0; padding: 0; list-style: none; }
 .toc a { color: var(--gold); text-decoration: none; font-size: 14.5px; }
 @media (max-width: 600px) {
-  .nav .home { flex-basis: 100%; }
+  .nav .wrap { gap: 0 18px; padding-top: 6px; }
+  .nav .home { flex: 1 0 calc(100% - 100px); order: 0; }
+  .nav .btn { order: 1; padding: 6px 14px; min-height: 34px; }
+  .nav a.link { order: 2; padding: 8px 2px; }
   .steps > li { padding-left: 52px; }
   .steps > li::before { width: 36px; height: 36px; line-height: 34px; font-size: 16px; }
   .steps > li:not(:last-child)::after { left: 18px; top: 42px; }
@@ -155,3 +158,24 @@ details.qa .a p { margin: 0 0 10px; }
 .side.v { color: var(--paper); border: 1px solid rgba(238,226,198,.35); }
 .side.w { color: #f0c8c8; background: rgba(138,42,51,.45); border: 1px solid rgba(200,90,100,.5); }
 .tricky li { margin-bottom: 8px; }
+
+/* 人物紹介 */
+.people { max-width: 860px; }
+.person { display: grid; grid-template-columns: 176px 1fr; gap: 28px; padding: 30px 0; border-top: 1px solid rgba(238,226,198,.12); scroll-margin-top: 80px; }
+.person:first-child { border-top: 0; padding-top: 0; }
+.person .big { width: 160px; height: 160px; border-radius: 50%; object-fit: cover; object-position: center top; display: block; background: #222; box-shadow: 0 0 0 2px rgba(201,164,92,.4), 0 14px 28px rgba(0,0,0,.5); }
+.faces { display: flex; gap: 4px; margin-top: 14px; }
+.faces button { all: unset; cursor: pointer; border-radius: 50%; padding: 2px; }
+.faces button img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; object-position: center top; display: block; opacity: .55; }
+.faces button[aria-pressed="true"] img, .faces button:hover img { opacity: 1; box-shadow: 0 0 0 1.5px var(--gold); }
+.faces button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.person h2 { margin: 6px 0 10px; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.person .meta { font: 500 14px var(--sans); color: var(--gold-dim); }
+.person .bio p { margin: 0 0 10px; }
+.person .talk b, .person .rel b { display: inline-block; font-weight: 700; color: var(--gold); margin-right: 10px; font-size: 14px; }
+@media (max-width: 640px) {
+  .person { grid-template-columns: 1fr; gap: 12px; }
+  .person .face { display: flex; align-items: flex-end; gap: 14px; }
+  .person .big { width: 112px; height: 112px; }
+  .faces { flex-wrap: wrap; width: 110px; }
+}

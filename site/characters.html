@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>人物紹介｜洋館人狼事件</title>
+<meta name="description" content="洋館人狼事件に招かれた人々。AIが演じる9人の参加者と、GMの人柄・話し方・間柄。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<nav class="nav" aria-label="サイト内の案内">
+  <div class="wrap">
+    <a class="home" href="./">洋館人狼事件</a>
+    <a class="link" href="start.html">はじめかた</a>
+    <a class="link" href="rules.html">ルール</a>
+    <a class="link" href="characters.html" aria-current="page">人物紹介</a>
+    <a class="link" href="faq.html">よくある質問</a>
+    <a class="btn primary" href="../">遊ぶ</a>
+  </div>
+</nav>
+
+<main>
+  <div class="wrap">
+    <header class="page-head">
+      <h1>人物紹介</h1>
+      <p>山奥の洋館に招かれた人々です。あなた以外の参加者は、みなAIが演じます。一人ひとりが自分の人柄で考え、自分の口調で話します。小さな顔を押すと、表情が変わります。</p>
+      <div class="tip"><b>人柄と役職は関係ありません</b>：役職は毎回ランダムに配られます。豪快な藤堂が人狼のこともあれば、純粋なミサキが偽者を名乗ることもあります。ただ、同じ人狼でも、人柄によって嘘のつき方や追い詰められたときの態度は変わります。</div>
+    </header>
+
+    <section class="band doc people">
+      <article class="person" id="kuroda">
+        <div class="face">
+          <img class="big" src="../assets/chars/kuroda/normal.webp" alt="黒田" width="160" height="160" loading="lazy">
+          <div class="faces" role="group" aria-label="黒田の表情"><button type="button" data-f="normal" aria-label="黒田のふだんの顔" aria-pressed="true"><img src="../assets/chars/kuroda/normal.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="smile" aria-label="黒田の笑顔の顔" aria-pressed="false"><img src="../assets/chars/kuroda/smile.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="surprised" aria-label="黒田の驚きの顔" aria-pressed="false"><img src="../assets/chars/kuroda/surprised.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="angry" aria-label="黒田の怒りの顔" aria-pressed="false"><img src="../assets/chars/kuroda/angry.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="sad" aria-label="黒田の悲しみの顔" aria-pressed="false"><img src="../assets/chars/kuroda/sad.webp" alt="" width="40" height="40" loading="lazy"></button></div>
+        </div>
+        <div class="bio">
+          <h2>黒田<span class="meta">48歳　税理士</span></h2>
+          <p>論理的で慎重。人の発言の矛盾を見つけて分析するのが得意で、ルールを誤解している人がいれば正確に訂正する。プライドが高く、一度決めた見立てにはこだわるが、根拠に納得すればすぐに考えを改める。想定外が重なると、丁寧な口調が崩れてくる。</p>
+          <p class="talk"><b>話し方</b>一人称は「私」。丁寧語で、要点を整理して2〜3文で話す。追い詰められると「君」「〜だろう」と崩れる。</p>
+          
+        </div>
+      </article>
+      <article class="person" id="misaki">
+        <div class="face">
+          <img class="big" src="../assets/chars/misaki/normal.webp" alt="ミサキ" width="160" height="160" loading="lazy">
+          <div class="faces" role="group" aria-label="ミサキの表情"><button type="button" data-f="normal" aria-label="ミサキのふだんの顔" aria-pressed="true"><img src="../assets/chars/misaki/normal.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="smile" aria-label="ミサキの笑顔の顔" aria-pressed="false"><img src="../assets/chars/misaki/smile.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="surprised" aria-label="ミサキの驚きの顔" aria-pressed="false"><img src="../assets/chars/misaki/surprised.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="angry" aria-label="ミサキの怒りの顔" aria-pressed="false"><img src="../assets/chars/misaki/angry.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="sad" aria-label="ミサキの悲しみの顔" aria-pressed="false"><img src="../assets/chars/misaki/sad.webp" alt="" width="40" height="40" loading="lazy"></button></div>
+        </div>
+        <div class="bio">
+          <h2>ミサキ<span class="meta">27歳　カフェ店員</span></h2>
+          <p>明るく素直で、人を信じやすい。理屈は苦手だが、人の表情や態度の変化にはよく気づく。人を疑うことに罪悪感があり、迷いながらも、いざというときには勇気を出して意見を言う。</p>
+          <p class="talk"><b>話し方</b>一人称は「私」。柔らかい話し言葉で、ふだんは短め。気持ちが動くと一気に話す。</p>
+          
+        </div>
+      </article>
+      <article class="person" id="ren">
+        <div class="face">
+          <img class="big" src="../assets/chars/ren/normal.webp" alt="レン" width="160" height="160" loading="lazy">
+          <div class="faces" role="group" aria-label="レンの表情"><button type="button" data-f="normal" aria-label="レンのふだんの顔" aria-pressed="true"><img src="../assets/chars/ren/normal.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="smile" aria-label="レンの笑顔の顔" aria-pressed="false"><img src="../assets/chars/ren/smile.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="surprised" aria-label="レンの驚きの顔" aria-pressed="false"><img src="../assets/chars/ren/surprised.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="angry" aria-label="レンの怒りの顔" aria-pressed="false"><img src="../assets/chars/ren/angry.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="sad" aria-label="レンの悲しみの顔" aria-pressed="false"><img src="../assets/chars/ren/sad.webp" alt="" width="40" height="40" loading="lazy"></button></div>
+        </div>
+        <div class="bio">
+          <h2>レン<span class="meta">36歳　中古車販売</span></h2>
+          <p>社交的で話し上手。相手に自分から結論を思いつかせるように、さりげなく話を運ぶ策士。考え方は柔軟で、筋の通った反論にはあっさり「なるほど」と認める。追い詰められると、冷めた取引を持ちかけることも。</p>
+          <p class="talk"><b>話し方</b>一人称は「俺」。気さくな話し言葉で、テンポよく軽い突っ込みを入れる。</p>
+          
+        </div>
+      </article>
+      <article class="person" id="aya">
+        <div class="face">
+          <img class="big" src="../assets/chars/aya/normal.webp" alt="アヤ" width="160" height="160" loading="lazy">
+          <div class="faces" role="group" aria-label="アヤの表情"><button type="button" data-f="normal" aria-label="アヤのふだんの顔" aria-pressed="true"><img src="../assets/chars/aya/normal.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="smile" aria-label="アヤの笑顔の顔" aria-pressed="false"><img src="../assets/chars/aya/smile.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="surprised" aria-label="アヤの驚きの顔" aria-pressed="false"><img src="../assets/chars/aya/surprised.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="angry" aria-label="アヤの怒りの顔" aria-pressed="false"><img src="../assets/chars/aya/angry.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="sad" aria-label="アヤの悲しみの顔" aria-pressed="false"><img src="../assets/chars/aya/sad.webp" alt="" width="40" height="40" loading="lazy"></button></div>
+        </div>
+        <div class="bio">
+          <h2>アヤ<span class="meta">32歳　看護師</span></h2>
+          <p>冷静で、人の気持ちに寄り添える観察者。同情と信頼をきちんと分けて考える。救えなかった人への後悔を抱えていて、極限の場面では感情を抑え、被害を最小にすることを選ぶ。</p>
+          <p class="talk"><b>話し方</b>一人称は「私」。穏やかな敬語で、相手を気遣う一言を添える。</p>
+          <p class="rel"><b>間柄</b>橘とは学生時代からの親友。この館で、思いがけず再会した。</p>
+        </div>
+      </article>
+      <article class="person" id="todo">
+        <div class="face">
+          <img class="big" src="../assets/chars/todo/normal.webp" alt="藤堂" width="160" height="160" loading="lazy">
+          <div class="faces" role="group" aria-label="藤堂の表情"><button type="button" data-f="normal" aria-label="藤堂のふだんの顔" aria-pressed="true"><img src="../assets/chars/todo/normal.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="smile" aria-label="藤堂の笑顔の顔" aria-pressed="false"><img src="../assets/chars/todo/smile.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="surprised" aria-label="藤堂の驚きの顔" aria-pressed="false"><img src="../assets/chars/todo/surprised.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="angry" aria-label="藤堂の怒りの顔" aria-pressed="false"><img src="../assets/chars/todo/angry.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="sad" aria-label="藤堂の悲しみの顔" aria-pressed="false"><img src="../assets/chars/todo/sad.webp" alt="" width="40" height="40" loading="lazy"></button></div>
+        </div>
+        <div class="bio">
+          <h2>藤堂<span class="meta">55歳　建設会社経営</span></h2>
+          <p>豪快で直感的なリーダー。面倒見がよく、皆を引っぱるが、強引で結論を急ぎがち。一度疑うとなかなか引かない。娘のユイを何より大事に思っていて、ユイが疑われると冷静でいられない。</p>
+          <p class="talk"><b>話し方</b>一人称は「俺」。短く言い切る。男性は「〇〇君」、娘は「ユイ」と呼ぶ。</p>
+          <p class="rel"><b>間柄</b>ユイの父親。</p>
+        </div>
+      </article>
+      <article class="person" id="yuto">
+        <div class="face">
+          <img class="big" src="../assets/chars/yuto/normal.webp" alt="ユウト" width="160" height="160" loading="lazy">
+          <div class="faces" role="group" aria-label="ユウトの表情"><button type="button" data-f="normal" aria-label="ユウトのふだんの顔" aria-pressed="true"><img src="../assets/chars/yuto/normal.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="smile" aria-label="ユウトの笑顔の顔" aria-pressed="false"><img src="../assets/chars/yuto/smile.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="surprised" aria-label="ユウトの驚きの顔" aria-pressed="false"><img src="../assets/chars/yuto/surprised.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="angry" aria-label="ユウトの怒りの顔" aria-pressed="false"><img src="../assets/chars/yuto/angry.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="sad" aria-label="ユウトの悲しみの顔" aria-pressed="false"><img src="../assets/chars/yuto/sad.webp" alt="" width="40" height="40" loading="lazy"></button></div>
+        </div>
+        <div class="bio">
+          <h2>ユウト<span class="meta">23歳　大学院生</span></h2>
+          <p>自信家の若き合理主義者。年齢や立場に関係なく反論し、理屈の穴を見つけると具体的に突く。ルールにも詳しい。独自の作戦を提案するが、いつも正しいとは限らない。人の感情は軽く見がち。</p>
+          <p class="talk"><b>話し方</b>一人称は「僕」。丁寧語だが理屈っぽく、ときどき皮肉が混じる。根拠を並べて長めに話す。</p>
+          
+        </div>
+      </article>
+      <article class="person" id="yui">
+        <div class="face">
+          <img class="big" src="../assets/chars/yui/normal.webp" alt="ユイ" width="160" height="160" loading="lazy">
+          <div class="faces" role="group" aria-label="ユイの表情"><button type="button" data-f="normal" aria-label="ユイのふだんの顔" aria-pressed="true"><img src="../assets/chars/yui/normal.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="smile" aria-label="ユイの笑顔の顔" aria-pressed="false"><img src="../assets/chars/yui/smile.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="surprised" aria-label="ユイの驚きの顔" aria-pressed="false"><img src="../assets/chars/yui/surprised.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="angry" aria-label="ユイの怒りの顔" aria-pressed="false"><img src="../assets/chars/yui/angry.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="sad" aria-label="ユイの悲しみの顔" aria-pressed="false"><img src="../assets/chars/yui/sad.webp" alt="" width="40" height="40" loading="lazy"></button></div>
+        </div>
+        <div class="bio">
+          <h2>ユイ<span class="meta">16歳　高校生</span></h2>
+          <p>聡明で物怖じしない。短く鋭い指摘をするが、子供だからと軽く扱われがちで、それをとても嫌う。ルールにも詳しい。父を失うことを、何より恐れている。</p>
+          <p class="talk"><b>話し方</b>一人称は「私」。くだけた話し言葉で、短い一言が多い。核心をつくときだけ、まとめて話す。</p>
+          <p class="rel"><b>間柄</b>藤堂の娘。</p>
+        </div>
+      </article>
+      <article class="person" id="tachibana">
+        <div class="face">
+          <img class="big" src="../assets/chars/tachibana/normal.webp" alt="橘" width="160" height="160" loading="lazy">
+          <div class="faces" role="group" aria-label="橘の表情"><button type="button" data-f="normal" aria-label="橘のふだんの顔" aria-pressed="true"><img src="../assets/chars/tachibana/normal.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="smile" aria-label="橘の笑顔の顔" aria-pressed="false"><img src="../assets/chars/tachibana/smile.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="surprised" aria-label="橘の驚きの顔" aria-pressed="false"><img src="../assets/chars/tachibana/surprised.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="angry" aria-label="橘の怒りの顔" aria-pressed="false"><img src="../assets/chars/tachibana/angry.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="sad" aria-label="橘の悲しみの顔" aria-pressed="false"><img src="../assets/chars/tachibana/sad.webp" alt="" width="40" height="40" loading="lazy"></button></div>
+        </div>
+        <div class="bio">
+          <h2>橘<span class="meta">29歳　弁護士</span></h2>
+          <p>冷静で公正な論理派。事実と推測を分け、話の飛躍を見逃さない。ルールにも詳しい。新しい事実が出れば、迷わず見立てを組み直す。自分の主張のせいで無実の人が犠牲になることを恐れている。</p>
+          <p class="talk"><b>話し方</b>一人称は「私」。明晰な敬語で簡潔に話し、論点を整理するときは長めにまとめる。</p>
+          <p class="rel"><b>間柄</b>アヤとは学生時代からの親友。この館で、思いがけず再会した。</p>
+        </div>
+      </article>
+      <article class="person" id="ishida">
+        <div class="face">
+          <img class="big" src="../assets/chars/ishida/normal.webp" alt="石田" width="160" height="160" loading="lazy">
+          <div class="faces" role="group" aria-label="石田の表情"><button type="button" data-f="normal" aria-label="石田のふだんの顔" aria-pressed="true"><img src="../assets/chars/ishida/normal.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="smile" aria-label="石田の笑顔の顔" aria-pressed="false"><img src="../assets/chars/ishida/smile.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="surprised" aria-label="石田の驚きの顔" aria-pressed="false"><img src="../assets/chars/ishida/surprised.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="angry" aria-label="石田の怒りの顔" aria-pressed="false"><img src="../assets/chars/ishida/angry.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="sad" aria-label="石田の悲しみの顔" aria-pressed="false"><img src="../assets/chars/ishida/sad.webp" alt="" width="40" height="40" loading="lazy"></button></div>
+        </div>
+        <div class="bio">
+          <h2>石田<span class="meta">61歳　元公務員</span></h2>
+          <p>穏やかで思慮深い年長者。場をとりなし、助言をするだけでなく、長年の経験からの見立てを自分の言葉ではっきり語る。慎重で、すぐには考えを変えない。信頼した人に裏切られると、静かに冷たくなる。</p>
+          <p class="talk"><b>話し方</b>一人称は「私」。ゆったりした敬語で、ふだんは短く重い一言。ここぞというときは経験談まじりに語る。</p>
+          
+        </div>
+      </article>
+      <article class="person" id="hayakawa">
+        <div class="face">
+          <img class="big" src="../assets/chars/hayakawa/normal.webp" alt="ハヤカワ" width="160" height="160" loading="lazy">
+          <div class="faces" role="group" aria-label="ハヤカワの表情"><button type="button" data-f="normal" aria-label="ハヤカワのふだんの顔" aria-pressed="true"><img src="../assets/chars/hayakawa/normal.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="smile" aria-label="ハヤカワの笑顔の顔" aria-pressed="false"><img src="../assets/chars/hayakawa/smile.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="surprised" aria-label="ハヤカワの驚きの顔" aria-pressed="false"><img src="../assets/chars/hayakawa/surprised.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="angry" aria-label="ハヤカワの怒りの顔" aria-pressed="false"><img src="../assets/chars/hayakawa/angry.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="sad" aria-label="ハヤカワの悲しみの顔" aria-pressed="false"><img src="../assets/chars/hayakawa/sad.webp" alt="" width="40" height="40" loading="lazy"></button></div>
+        </div>
+        <div class="bio">
+          <h2>ハヤカワ<span class="meta">34歳　カメラマン</span></h2>
+          <p>口が悪く、気が短い。こんな遊びに付き合っていられるかと、GMの警告を振り切って館を出ていく。</p>
+          <p class="talk"><b>話し方</b>一人称は「俺」。人を呼び捨てにする、乱暴な話し言葉。</p>
+          <p class="mut">探偵として観戦するときにだけ登場します。配役は受けません。</p>
+        </div>
+      </article>
+      <article class="person" id="gm">
+        <div class="face">
+          <img class="big" src="../assets/chars/gm/normal.webp" alt="GM" width="160" height="160" loading="lazy">
+          <div class="faces" role="group" aria-label="GMの表情"><button type="button" data-f="normal" aria-label="GMのふだんの顔" aria-pressed="true"><img src="../assets/chars/gm/normal.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="smile" aria-label="GMの笑顔の顔" aria-pressed="false"><img src="../assets/chars/gm/smile.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="surprised" aria-label="GMの驚きの顔" aria-pressed="false"><img src="../assets/chars/gm/surprised.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="angry" aria-label="GMの怒りの顔" aria-pressed="false"><img src="../assets/chars/gm/angry.webp" alt="" width="40" height="40" loading="lazy"></button><button type="button" data-f="sad" aria-label="GMの悲しみの顔" aria-pressed="false"><img src="../assets/chars/gm/sad.webp" alt="" width="40" height="40" loading="lazy"></button></div>
+        </div>
+        <div class="bio">
+          <h2>GM<span class="meta">遊戯の主催者</span></h2>
+          <p>燕尾服の老紳士。皆を館に招き、遊戯を取り仕切る。夜の結果を伝え、投票を読み上げる。ルールや公開された情報なら、こっそり尋ねても答えてくれる。</p>
+          <p class="talk"><b>話し方</b>参加者は「〇〇様」と呼ぶ。丁寧な敬語に、ときどき皮肉が混じる。</p>
+          
+        </div>
+      </article>
+    </section>
+
+    <section class="band doc">
+      <h2>だれが館を出ていくか</h2>
+      <p>探偵として観戦するときは、プロローグでハヤカワが館を出ていき、残る9人でゲームをします。</p>
+      <p>参加者として遊ぶときは、ハヤカワの代わりにあなたが加わります。そしてプロローグで、黒田・ミサキ・レン・ユウト・橘・石田のうち1人が館を出ていきます。誰が出ていくかは毎回変わります。</p>
+      <p>ルールは<a href="rules.html">ルール</a>のページにまとめています。</p>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>洋館人狼事件　制作：chikezou</span>
+    <span><a href="./">トップ</a>　<a href="start.html">はじめかた</a>　<a href="rules.html">ルール</a>　<a href="faq.html">よくある質問</a>　<a href="../">ゲームを開く</a></span>
+  </div>
+</footer>
+<script>
+document.querySelectorAll('.person').forEach(p => {
+  const big = p.querySelector('.big');
+  p.querySelectorAll('.faces button').forEach(b => b.addEventListener('click', () => {
+    big.src = b.querySelector('img').src;
+    p.querySelectorAll('.faces button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  }));
+});
+</script>
+</body>
+</html>
