@@ -34,5 +34,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const p = new URL('index.html', root);
   const out = render(readFileSync(p, 'utf8'), stamps());
   writeFileSync(p, out);
-  console.log('stamped', stamps().version);
+  // 紹介サイト（site/）も、共通の site.css に版番号を付ける
+  const sc = createHash('sha256').update(readFileSync(new URL('site/site.css', root))).digest('hex').slice(0, 8);
+  for (const f of readdirSync(new URL('site/', root)).filter(f => f.endsWith('.html'))) {
+    const q = new URL('site/' + f, root);
+    const h = readFileSync(q, 'utf8');
+    const h2 = h.replace(/href="site\.css(\?v=[^"]*)?"/, `href="site.css?v=${sc}"`);
+    if (h2 !== h) writeFileSync(q, h2);
+  }
+  console.log('stamped', stamps().version, 'site.css', sc);
 }
