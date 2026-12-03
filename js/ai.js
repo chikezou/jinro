@@ -16,7 +16,7 @@ export const DEFAULT_SETTINGS = {
   ollamaModel: 'qwen2.5:7b',
   keyStore: 'local', // 'local' | 'session'
   keyLimit: '5', // ログイン時に作るキーの利用上限（ドル）。'none' で上限なし
-  claudeModel: 'opus', // Claude の中で動くとき：台詞などのモデル opus | sonnet | auto
+  claudeModel: 'sonnet', // Claude の中で動くとき：台詞などのモデル opus | sonnet | auto
   claudeLight: 'haiku', // Claude の中で動くとき：軽い用事のモデル haiku | sonnet | auto
   claudeEffort: 'auto', // 台詞などの考える量 auto | low | medium | high
   claudeEffortLight: 'low',
