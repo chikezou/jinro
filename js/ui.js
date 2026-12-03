@@ -27,6 +27,8 @@ const game = new Game(ai, { onUpdate: render, storage: LS });
 let inClaude = false;
 claudeSample().then(sm => {
   inClaude = !!sm;
+  // Claude の中では紹介ページが同じ場所にないので、公開サイトを別のタブで開く
+  if (inClaude) { const t = $('btn-top'); t.href = 'https://chikezou.github.io/jinro/site/'; t.target = '_blank'; t.rel = 'noopener'; }
   if (inClaude && !savedSettings.provider) { settings.provider = 'claude'; saveSettings(); }
   try { syncSettingsUI(); } catch { /* */ }
   render();

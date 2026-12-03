@@ -70,6 +70,9 @@ button { font: inherit; font-size: 15px; padding: 7px 14px; border-radius: 8px; 
 button:hover:not(:disabled) { background: #3a3020; }
 button:disabled { opacity: .45; cursor: default; }
 button.ghost { border-color: var(--line); background: transparent; }
+a.hdrlink { font-size: 15px; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); color: var(--tx); text-decoration: none; }
+a.hdrlink:hover { background: #3a3020; }
+a.hdrlink:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 button.danger { border-color: var(--bad); background: #2a1915; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 input, select, textarea { font: inherit; font-size: 15px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: #110e0c; color: var(--tx); max-width: 100%; }
