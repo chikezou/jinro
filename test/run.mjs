@@ -161,6 +161,19 @@ await test('偽って占い師を名乗るときは初夜の結果も出す（�
   }
 });
 
+await test('自白の検査：「私が人狼かどうか」などの否定・仮定は自白にしない', () => {
+  const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(1) });
+  const g = new Game(ai, { storage: null, rng: E.makeRng(1) });
+  g.start(1);
+  const w = E.idsOf(g.s).find(x => g.s.roles[x] === 'wolf');
+  g.s.day = 2; g.s.phase = 'day';
+  const conf = t => g.checkSpeech(w, { speech: t, claim: null }, { mode: 'discussion' }).problems.some(p => p.includes('自白'));
+  assert.ok(conf('私は人狼です。'));
+  assert.ok(!conf('私が人狼かどうかは別の話です。'));
+  assert.ok(!conf('ユイさんが私を人狼とする根拠は何ですか。'));
+  assert.ok(!conf('私は人狼だと疑われていますが、違います。'));
+});
+
 await test('投票：不正・欠けた票・自分への票は棄権', () => {
   const s = E.newGame(1);
   const r = E.tally(s, [

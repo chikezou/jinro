@@ -294,7 +294,8 @@ function renderBoard() {
     el('p', 'note usage', `入力 ${u.promptTokens.toLocaleString()}（うちキャッシュ ${(u.cachedTokens || 0).toLocaleString()}）／出力 ${u.completionTokens.toLocaleString()}（うち考えた分 ${(u.reasoningTokens || 0).toLocaleString()}）トークン`),
     el('p', 'usage', u.cost ? `費用 $${u.cost.toFixed(3)}（1回平均 $${(u.cost / Math.max(1, u.calls)).toFixed(4)}）` : ''),
     el('p', 'note', kinds || ''),
-    ...(u.dropped && Object.keys(u.dropped).length ? [el('p', 'note', '採用できなかった発言：' + Object.entries(u.dropped).map(([id, n]) => `${NAME[id]} ${n}`).join('、'))] : []),
+    // 誰の発言かはゲームが終わるまで出さない（役職がらみの言い損じが多く、正体のヒントになる）
+    ...(u.dropped && Object.keys(u.dropped).length ? [el('p', 'note', '採用できなかった発言：' + (s.phase === 'ended' ? Object.entries(u.dropped).map(([id, n]) => `${NAME[id]} ${n}`).join('、') : `${Object.values(u.dropped).reduce((a, b) => a + b, 0)}件`))] : []),
     el('p', 'note', providerLabel()),
     exportButton(s),
   ]));

@@ -538,7 +538,7 @@ export class Game {
       const d = (s.usage.dropped = s.usage.dropped || {});
       d[id] = (d[id] || 0) + 1;
       s.usage.droppedWhy = (s.usage.droppedWhy || []).concat([{ who: id, day: s.day, why: (v.problems || [])[0] || '応答が読めなかった' }]).slice(-20);
-      this.push([{ type: 'narration', text: `${NAME[id]}は何か言いかけて、口をつぐんだ。`, dropped: true }], tag);
+      // 物語には出さない（「口をつぐんだ」は、役職がらみの言い損じが多く、正体のヒントになってしまう）。記録の数字にだけ残す
       return;
     }
     if (obj && typeof obj.memo === 'string') s.memos[id] = obj.memo.slice(0, 400);
@@ -815,7 +815,8 @@ export class Game {
     const echoed = echoedResults(s, id, speech);
     if (echoed.length) problems.push(`結果は皆もう聞いています。「${echoed[0]}」のように結果を繰り返さず、結果を受けてその先（誰を疑うか、どう動くか）を話してください`);
     if (misreadsMadman(speech)) problems.push('人狼と狂人は、お互いが誰か知りません。打ち合わせたり示し合わせたりはできません。そのルールに合うように直してください');
-    if (role === 'wolf' && /私は人狼|俺は人狼|僕は人狼|私が人狼|俺が人狼|僕が人狼/.test(speech)) problems.push('人狼だと自白しないでください');
+    // 自白：「私は人狼です」など。「私が人狼かどうか」「私を人狼とする根拠」のような否定・仮定は自白ではない
+    if (role === 'wolf' && /(私|俺|僕)(は|が)人狼(です|だ(?!と|って|という|から|ろう|なんて)|でした|なんです|なんだ)/.test(speech)) problems.push('人狼だと自白しないでください');
     problems.splice(0, problems.length, ...new Set(problems));
     if (speech.length > 260) speech = speech.slice(0, 260) + '…';
     const face = FACES.includes(obj.face) ? obj.face : faceFromGesture(gesture);
