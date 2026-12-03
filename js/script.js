@@ -80,6 +80,14 @@ export function marginText({ alive, cases }) {
 }
 export function marginLine(m) { return g(marginText(m)); }
 
+// 対抗確認のGMの一言
+export function checkLine(role, who) {
+  return `${NAME[who]}様が${ROLES[role]}を名乗られました。ほかに${ROLES[role]}だとおっしゃる方は、いらっしゃいますか？`;
+}
+export function noCounterLine(role) {
+  return `……ほかに${ROLES[role]}を名乗る方は、いらっしゃらないようですね。`;
+}
+
 // 「確定」の印を付ける／外すときのGMの一言
 export function confirmLine(role, who, on) {
   const r = ROLES[role];

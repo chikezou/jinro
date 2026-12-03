@@ -61,22 +61,44 @@ await test('名乗りが1人：名乗りの後に黙っていなくなった人�
   assert.ok(publicFacts(s).includes('確定ではない'), '名乗りより前に襲われた人は数える');
 });
 
-await test('確定：名乗りが1人のまま最後まで回った巡があり、その前にいなくなった人がいなければ確定', () => {
-  const s = E.newGame(6); s.day = 1; s.rounds = 1; s.roundDays = { 1: 1 };
+await test('確定：名乗りが1人のまま対抗確認が済み、その前にいなくなった人がいなければ確定', () => {
+  const s = E.newGame(6); s.day = 1;
   const [a, b, c] = E.idsOf(s);
   E.recordClaim(s, a, { role: 'seer', results: [] });
-  assert.equal(E.confirmedClaims(s).seer, undefined, '同じ巡ではまだ');
-  s.rounds = 2; s.roundDays[2] = 1;
-  assert.equal(E.confirmedClaims(s).seer, undefined, '次の巡が最後まで回るまではまだ');
-  s.fullRounds = [1, 2];
+  assert.equal(E.confirmedClaims(s).seer, undefined, '対抗確認の前はまだ');
+  s.claims.forEach(x => { x.checked = true; });
   assert.equal(E.confirmedClaims(s).seer, a);
   E.recordClaim(s, b, { role: 'seer', results: [] });
   assert.equal(E.confirmedClaims(s).seer, undefined, '対抗が出たら外れる');
-  // 名乗りの日に、次の巡より前に追放された人がいれば確定しない
-  const t = E.newGame(6); t.day = 1; t.rounds = 3; t.roundDays = { 3: 1, 4: 2 }; t.fullRounds = [3, 4];
-  E.recordClaim(t, a, { role: 'seer', results: [] }); t.rounds = 4;
+  const t = E.newGame(6); t.day = 2;
+  E.recordClaim(t, a, { role: 'seer', results: [] }); t.claims[0].checked = true;
   t.status[c] = { state: 'exiled', day: 1 };
-  assert.equal(E.confirmedClaims(t).seer, undefined);
+  assert.equal(E.confirmedClaims(t).seer, undefined, '名乗りより前に追放された人がいれば確定しない');
+});
+
+await test('対抗確認：本物は必ず、狂人と人狼はくじで対抗する。並び順は混ざる', () => {
+  let madFirst = 0, wolfFirst = 0, three = 0;
+  for (let seed = 1; seed <= 400; seed++) {
+    const s = E.newGame(seed); s.day = 1;
+    const seer = E.idsOf(s).find(x => s.roles[x] === 'seer');
+    const starter = E.idsOf(s).find(x => s.roles[x] === 'villager');
+    s.roles[starter] = 'madman'; // 偽者が先に名乗った形
+    const realMad = E.idsOf(s).find(x => s.roles[x] === 'madman' && x !== starter); if (realMad) s.roles[realMad] = 'villager';
+    E.recordClaim(s, starter, { role: 'seer', results: [] });
+    const list = E.decideCounters(s, 'seer', E.makeRng(seed));
+    assert.ok(list.some(x => x.id === seer && x.real), '本物が対抗していない');
+    if (list.length >= 2) { if (s.roles[list[0].id] === 'wolf') wolfFirst++; else if (list[0].id !== seer) madFirst++; }
+  }
+  // 本物が先に名乗り、狂人と人狼の両方が対抗する形も起きる
+  for (let seed = 1; seed <= 400; seed++) {
+    const s = E.newGame(seed); s.day = 1;
+    const seer = E.idsOf(s).find(x => s.roles[x] === 'seer');
+    E.recordClaim(s, seer, { role: 'seer', results: [] });
+    const list = E.decideCounters(s, 'seer', E.makeRng(seed));
+    if (list.length === 2) three++;
+  }
+  assert.ok(three > 0, '本物が先で3人になる形が起きない');
+  assert.ok(wolfFirst > 0, '人狼が先頭に来ない（並び順が固定）');
 });
 
 await test('投票：不正・欠けた票・自分への票は棄権', () => {
@@ -306,6 +328,10 @@ async function playHuman(seed, { leaver } = {}) {
       const al = E.alive(s).filter(x => x !== HUMAN);
       g.submitNight(r(8) === 0 ? 'nobody' : s.await.suggestion || al[r(al.length)]);
     } else if (a[0] === 'human_last_words') g.lastWords(r(2) ? 'あとは頼んだ。' : '');
+    else if (a[0] === 'human_counter') {
+      if (r(3) === 0 && E.canClaim(s, HUMAN, s.await.role)) { g.say('私も' + (s.await.role === 'seer' ? '占い師' : '霊媒師') + 'です。', { role: s.await.role, results: [] }); await g.settle(); }
+      else await g.checkPass();
+    }
     else if (a[0] === 'night0') await g.night0();
     else if (a[0] === 'morning') await g.morning();
     else if (a.includes('talk')) {
@@ -315,7 +341,9 @@ async function playHuman(seed, { leaver } = {}) {
         let claim = null;
         if (role === 'seer' && s.day >= 1 && r(2)) claim = { role: 'seer', results: s.knowledge[HUMAN].seer.map(k => ({ target: k.target, wolf: k.wolf })) };
         g.say(`${NM[t[r(t.length)]]}さん、さっきの発言の根拠は？`, claim);
+        await g.settle();
       }
+      if (g.actions()[0] === 'human_counter') continue;
       if (s.talks < 2) await g.talk(); else await g.vote();
     } else if (a[0] === 'vote') await g.vote();
     else if (a[0] === 'night') await g.night();
@@ -437,7 +465,7 @@ await test('感想戦・総括：全員の役職がはっきり書かれた形�
 });
 
 
-await test('偽の占い師（人間の狂人）が名乗ると、本物の占い師（AI）が次の巡で必ず名乗り出る', async () => {
+await test('偽の占い師（人間の狂人）が名乗ると、GMの対抗確認で本物の占い師（AI）が必ず名乗り出る', async () => {
   for (let seed = 1; seed <= 40; seed++) {
     const base = makeDummy(seed);
     // 本物の占い師が名乗りたがらない AI を想定（作り直しを頼まれても名乗らない）
@@ -454,13 +482,9 @@ await test('偽の占い師（人間の狂人）が名乗ると、本物の占�
     const seer = s.ids.find(x => s.roles[x] === 'seer');
     await g.night0(); await g.morning();
     assert.ok(g.say('私が占い師です。初夜に黒田さんを占いました。', { role: 'seer', results: [{ target: s.ids.find(x => x !== HUMAN && x !== seer), wolf: true }] }));
-    const plan = await g.plan.call(Object.assign(Object.create(Object.getPrototypeOf(g)), g, { s: { ...s, talks: 1 } }));
-    const at = plan.findIndex(p => p.id === seer);
-    assert.ok(at >= 0 && at <= 2, '本物の占い師が巡の1〜3人目に指名されていない' + JSON.stringify(plan));
-    assert.ok(plan[at].counter);
-    await g.talk();
-    // 巡の途中でプレイヤーが名指しされると巡が切れることがある。その場合も次の巡で名乗る
-    if (!s.claims.some(x => x.who === seer && x.role === 'seer')) await g.talk();
+    await g.settle();
+    // GMの対抗確認で、本物はその場で名乗る
+    assert.ok(s.log.some(e => e.type === 'gm' && e.check === 'seer'), 'GMが対抗を確認していない');
     const c = s.claims.find(x => x.who === seer && x.role === 'seer');
     assert.ok(c, `seed ${seed}: 本物の占い師が名乗り出ていない`);
     assert.deepEqual(c.results, s.knowledge[seer].seer.map(k => ({ target: k.target, wolf: k.wolf })));
@@ -731,7 +755,7 @@ await test('ルールの誤解：人狼と狂人が互いを知っている前�
 });
 
 
-await test('人狼側の作戦：くじの割合どおりで、担当は本物の占い師が名乗った次の巡で対抗する', async () => {
+await test('人狼側の作戦：先に名乗る偽者のくじ（占い師30%、狂人と人狼が半々）', () => {
   const cnt = { mad: 0, wolf: 0, none: 0, med: 0 };
   for (let seed = 1; seed <= 1000; seed++) {
     const s = E.newGame(seed);
@@ -740,31 +764,8 @@ await test('人狼側の作戦：くじの割合どおりで、担当は本物�
     if (p.mediumFaker) { cnt.med++; assert.notEqual(p.mediumFaker, p.seerFaker); assert.ok(['wolf', 'madman'].includes(s.roles[p.mediumFaker])); }
   }
   console.log('      くじ（1000回）', cnt);
-  assert.ok(cnt.mad > 480 && cnt.mad < 620 && cnt.wolf > 190 && cnt.wolf < 310 && cnt.none > 140 && cnt.none < 260);
-  // 名乗りたがらない担当でも、対抗する
-  let checked = 0;
-  for (let seed = 1; seed <= 80; seed++) {
-    const base = makeDummy(seed);
-    const shy = async meta => (meta.kind === 'speech' && ['wolf', 'madman'].includes(meta.role)) ? { speech: '様子を見ます。', claim: null, memo: '' } : base(meta);
-    const ai = new AI({ provider: 'dummy' }, { dummy: shy });
-    const g = new Game(ai, { storage: null, rng: E.makeRng(seed) });
-    g.start(seed);
-    const s = g.s, f = s.secret.plan.seerFaker;
-    if (!f) continue;
-    await g.night0(); await g.morning();
-    for (let i = 0; i < 6 && s.phase === 'day'; i++) {
-      await g.talk();
-      const real = s.claims.find(c => s.roles[c.who] === 'seer');
-      if (real && s.claims.some(c => c.who === f && c.role === 'seer')) break;
-    }
-    const realDay = s.claims.find(c => s.roles[c.who] === 'seer');
-    if (!realDay) continue;
-    assert.ok(s.claims.some(c => c.who === f && c.role === 'seer'), `seed ${seed}: 担当が対抗しない`);
-    checked++;
-  }
-  assert.ok(checked > 30);
+  assert.ok(cnt.none > 640 && cnt.none < 760 && cnt.mad > 100 && cnt.mad < 200 && cnt.wolf > 100 && cnt.wolf < 200 && cnt.med > 50 && cnt.med < 150);
 });
-
 
 await test('先に名乗る作戦：偽者が本物より先に名乗り、本物がすぐ対抗する', async () => {
   let n = 0, beforeReal = 0;

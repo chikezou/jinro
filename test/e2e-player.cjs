@@ -28,6 +28,7 @@ const OUT = process.env.SHOTS || '/tmp/shots';
     s.ids.forEach(id => { delete s.knowledge[id].partners; if (s.roles[id] === 'wolf') s.knowledge[id].partners = s.ids.filter(x => x !== id && s.roles[x] === 'wolf'); });
   }, process.env.ROLE);
   await p.screenshot({ path: OUT + '/p1-prologue.png' });
+  let counterSeen = 0;
   let spoke = false, claimed = false, voted = 0, nights = 0, dice = false;
   for (let i = 0; i < 150; i++) {
     const a = await p.evaluate(() => window.__game.actions());
@@ -57,6 +58,14 @@ const OUT = process.env.SHOTS || '/tmp/shots';
       await click(act === 'meeting' ? '相談を終える' : '決める');
       continue;
     }
+    if (a[0] === 'human_counter') {
+      counterSeen++;
+      await p.screenshot({ path: OUT + '/p2-counter-' + (process.env.ROLE || 'x') + '.png' });
+      if (['wolf', 'madman', 'seer', 'medium'].includes(process.env.ROLE || '')) {
+        await click('名乗る'); await p.fill('#ask-input', '私こそが本物です。'); await p.click('#ask button[type=submit]');
+      } else await click('名乗らない');
+      await idle(); continue;
+    }
     if (a[0] === 'human_last_words') { await p.fill('#ask-input', 'あとは頼んだよ。'); await p.press('#ask-input', 'Enter'); await p.waitForTimeout(300); const still = await p.evaluate(() => window.__game.s.await && window.__game.s.await.kind); if (still !== 'last_words') errs.push('最後の言葉が Enter で送られた'); await p.click('#ask button[type=submit]'); await idle(); continue; }
     if (a.includes('talk')) {
       if (s.can && !spoke) {
@@ -75,6 +84,6 @@ const OUT = process.env.SHOTS || '/tmp/shots';
   await idle();
   await p.screenshot({ path: OUT + '/p4-end.png' });
   const res = await p.evaluate(() => ({ revealed: window.__game.s.revealed, mine: window.__game.s.log.filter(e => e.who === 'you').length, leaver: window.__game.s.leaver, role: window.__game.s.roles.you, firstTimeAfter: JSON.parse(localStorage.getItem('jinro.settings.v1') || '{}').firstTime, explainLines: window.__game.s.log.filter(e => /種明かし/.test(e.text || '')).length }));
-  console.log('サイコロ', dice, '結果', res, '投票', voted, '夜', nights, '名乗り', claimed, 'エラー', errs);
+  console.log('対抗確認', counterSeen, 'サイコロ', dice, '結果', res, '投票', voted, '夜', nights, '名乗り', claimed, 'エラー', errs);
   await b.close();
 })();

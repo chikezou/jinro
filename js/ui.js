@@ -442,6 +442,13 @@ function renderControls() {
     }
     if (a === 'human_vote') return kids.push(...humanVote(s));
     if (a === 'human_night') return kids.push(...humanNight(s));
+    if (a === 'human_counter') {
+      const w = s.await;
+      kids.push(el('span', 'note', `${NAME[w.who]}が${ROLES[w.role]}を名乗りました。あなたも${ROLES[w.role]}だと名乗りますか？ 名乗るなら「役職を名乗る…」で${ROLES[w.role]}を選び、一言添えて送ってください。`));
+      button('名乗る', () => { claimOpen = true; fillClaim(); render(); $('ask-input').focus(); });
+      button('名乗らない', () => game.checkPass(), 'ghost');
+      return;
+    }
     if (a === 'human_last_words') {
       kids.push(el('span', 'note', 'あなたは追放されることになりました。最後の言葉を入力欄に書いて「送る」ボタンで送るか（Enter は改行になります）、'));
       button('何も言わずに去る', () => game.lastWords(''), 'ghost');
@@ -618,7 +625,7 @@ function fillClaim(roleChanged) {
   const role = $('claim-role').value;
   // 人間側は本当の役職しか名乗れない（村人は「村人です」だけ）。人狼・狂人は人狼・狂人以外を名乗れる
   [...$('claim-role').options].forEach(o => { o.hidden = o.disabled = !E.canClaim(s, HUMAN, o.value); });
-  if (!roleChanged) $('claim-role').value = ['seer', 'medium', 'guard'].includes(s.roles[HUMAN]) ? s.roles[HUMAN] : 'villager';
+  if (!roleChanged) $('claim-role').value = s.await && s.await.kind === 'counter' ? s.await.role : ['seer', 'medium', 'guard'].includes(s.roles[HUMAN]) ? s.roles[HUMAN] : 'villager';
   const r = $('claim-role').value;
   $('claim-rows').replaceChildren();
   $('claim-add').hidden = !['seer', 'medium', 'guard'].includes(r);

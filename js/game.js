@@ -245,7 +245,9 @@ export class Game {
   get isPlayer() { return !!(this.s && this.s.mode === 'player'); }
   humanAlive() { return this.isPlayer && this.s.status[HUMAN]?.state === 'alive'; }
   // 人間が今しゃべってよいか（議論中・決選投票の弁明中）
-  canSpeak() { return !this.busy && this.humanAlive() && !this.s.await && ['day', 'revote'].includes(this.s.phase); }
+  // say() のあとに続けて走る処理（対抗確認）が終わるのを待つ
+  settle() { return this.pending || Promise.resolve(); }
+  canSpeak() { return !this.busy && this.humanAlive() && (!this.s.await || this.s.await.kind === 'counter') && ['day', 'revote'].includes(this.s.phase); }
 
   // 次に押せるボタン
   actions() {
@@ -307,8 +309,17 @@ export class Game {
       s.named = false;
       for (const sp of plan) {
         if (s.status[sp.id]?.state !== 'alive' || sp.id === HUMAN) continue;
+        // 対抗確認で、もう名乗り終えた人は飛ばす
+        if ((sp.counter || sp.fake) && s.claims.some(c => c.who === sp.id && c.role === (sp.fake || s.roles[sp.id]))) continue;
+        const before = s.claims.length;
         await this.speak(sp.id, { topic: sp.topic, mode: 'discussion', counter: sp.counter, report: sp.report, fake: sp.fake, rebuttalOf: sp.rebuttalOf }, tag);
         this.syncConfirmed(tag, false);
+        // 占い師・霊媒師の最初の名乗りがあったら、GMが対抗を確認する
+        const role = this.newClaimRole(before);
+        if (role) {
+          if (this.startCheck(role, sp.id, tag)) break; // プレイヤーの返事を待つ
+          await this.resolveCheck(tag);
+        }
         // 人間が名指しされたら巡を止めて、返事を待つ
         const last = s.log[s.log.length - 1];
         if (this.humanAlive() && last && last.type === 'speech' && last.who !== HUMAN && last.text.includes(NAME[HUMAN])) { s.named = true; break; }
@@ -379,7 +390,8 @@ export class Game {
       const first = plan[role === 'seer' ? 'seerTiming' : 'mediumTiming'] === 'first';
       const exiledOnce = E.idsOf(s).some(x => s.status[x].state === 'exiled');
       const firstDue = first && (role === 'seer' ? s.day >= 1 : exiledOnce);
-      if (!someone && !firstDue) continue;
+      // 誰かが名乗ったあとの対抗は、GMの対抗確認（resolveCheck）で決める
+      if (someone || !firstDue) continue;
       const item = { id: f, fake: role, topic: someone
         ? `${ROLES[role]}を名乗った人がいる。あなたも${ROLES[role]}だと名乗り出て対抗する（作戦どおり）`
         : `本物より先に、自分から${ROLES[role]}だと名乗り出る（作戦どおり）` };
@@ -968,14 +980,71 @@ export class Game {
       entries.push({ type: 'claim', who: HUMAN, role: c.role, results: c.results, report: prior.length > 0, fresh: c.results.filter(r => !known.includes(r.target)) });
     }
     s.named = false;
+    const before = s.claims.length - (entries.some(e => e.type === 'claim') ? 1 : 0);
     this.push(entries, tag);
     this.syncConfirmed(tag, false);
+    if (s.await && s.await.kind === 'counter') {
+      // 対抗確認の返事：名乗っても名乗らなくても、AI の対抗へ進む
+      s.await = null;
+      this.pending = this.run(async () => { await this.resolveCheck(); });
+    } else {
+      const role = this.newClaimRole(before);
+      if (role && !this.startCheck(role, HUMAN, tag)) this.pending = this.run(async () => { await this.resolveCheck(tag); });
+    }
     if (s.phase === 'day' && t) this.trackRebuttal(HUMAN, t, true);
     if (s.phase === 'day' && t) {
       const isProp = proposalKind(t) === 'proposal' && !(s.pending && s.pending.day === s.day && humanStance(t) !== null);
       this.trackProposal(HUMAN, isProp ? { proposal: t.replace(/\s+/g, ' ').slice(0, 50) } : { agree: humanStance(t) }, t, tag);
     }
     return true;
+  }
+
+  // ---------- 対抗確認 ----------
+  // s.claims の before 以降に、まだ対抗確認をしていない役職の「最初の名乗り」があれば、その役職を返す
+  newClaimRole(before) {
+    const s = this.s;
+    for (const c of s.claims.slice(before)) {
+      if (!['seer', 'medium'].includes(c.role)) continue;
+      const all = s.claims.filter(x => x.role === c.role);
+      if (all.some(x => x.checked || x.inCheck)) continue;
+      if (new Set(all.map(x => x.who)).size === 1) return c.role;
+    }
+    return '';
+  }
+  // GMが対抗を確認する。プレイヤーに名乗る資格があれば返事を待つ（true を返す）
+  startCheck(role, who, tag) {
+    const s = this.s;
+    s.claims.filter(c => c.role === role).forEach(c => { c.inCheck = true; });
+    this.push([{ type: 'gm', check: role, text: S.checkLine(role, who) }], tag);
+    s.check = { role, who, tag };
+    const can = this.humanAlive() && E.canClaim(s, HUMAN, role) && !s.claims.some(c => c.who === HUMAN && ['seer', 'medium'].includes(c.role));
+    if (can) { s.await = { kind: 'counter', role, who }; return true; }
+    return false;
+  }
+  // 対抗する AI を決めて名乗らせ、確定の印を付け外しする
+  async resolveCheck(tag) {
+    const s = this.s;
+    const ck = s.check;
+    if (!ck) return;
+    tag = tag || ck.tag;
+    const list = E.decideCounters(s, ck.role, this.rng);
+    for (const c of list) {
+      if (s.status[c.id]?.state !== 'alive') continue;
+      await this.speak(c.id, c.real
+        ? { mode: 'discussion', counter: true, topic: `${NAME[ck.who]}が${ROLES[ck.role]}を名乗り、GMが対抗を確認した。本物の${ROLES[ck.role]}はあなた。名乗り出て反論し、これまでの結果を伝える` }
+        : { mode: 'discussion', fake: ck.role, topic: `${NAME[ck.who]}が${ROLES[ck.role]}を名乗り、GMが対抗を確認した。あなたも${ROLES[ck.role]}だと偽って名乗り出て対抗する（作戦）` }, tag);
+    }
+    if (!s.claims.some(c => c.role === ck.role && c.who !== ck.who)) this.push([{ type: 'gm', text: S.noCounterLine(ck.role) }], tag);
+    s.claims.filter(c => c.role === ck.role).forEach(c => { c.checked = true; delete c.inCheck; });
+    s.check = null;
+    this.syncConfirmed(tag);
+  }
+  // プレイヤーが「名乗らない」を選んだ
+  checkPass() {
+    const s = this.s;
+    if (!s || !s.await || s.await.kind !== 'counter') return Promise.resolve();
+    s.await = null;
+    return this.run(async () => { await this.resolveCheck(); });
   }
 
   // 「確定」の印の付け外しを、GMの一言として記録する（AIにも会話として伝わる）

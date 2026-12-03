@@ -97,27 +97,43 @@ export function newGame(seed, opt = {}) {
 }
 
 // 人狼側の作戦（ゲーム開始時にくじで決める。AI の人物だけが担当する）
-// 占い師：狂人が偽る 55%／人狼の1人が偽る 25%／偽らない 20%。霊媒師：30% で偽る（占い師の担当とは別の人）
+// ここで決めるのは「本物より先に、自分から偽って名乗る」担当だけ。誰かが名乗ったあとの対抗は、
+// GMの対抗確認のときにその場で決める（resolveCheck）。先に名乗る偽者は、狂人と人狼が同じくらいの確率になるようにする
+// （「先に名乗った偽者＝人狼」と分からないように）。占い師：30%、霊媒師：10%
 export function fakePlan(rng, ids, roles) {
   const ai = ids.filter(id => id !== HUMAN);
   const mad = ai.filter(id => roles[id] === 'madman');
   const wolves = ai.filter(id => roles[id] === 'wolf');
-  const r = rng(100);
-  let seerFaker = '';
-  if (r < 55 && mad.length) seerFaker = mad[0];
-  else if (r < 80 && wolves.length) seerFaker = wolves[rng(wolves.length)];
-  let mediumFaker = '';
-  if (rng(100) < 30) {
-    const c = [...mad, ...wolves].filter(id => id !== seerFaker);
-    if (c.length) mediumFaker = c[rng(c.length)];
-  }
-  // 名乗るタイミング：first＝自分から先に名乗る／after＝本物が名乗ったら対抗する
-  const seerTiming = seerFaker && rng(100) < 40 ? 'first' : 'after';
-  const mediumTiming = mediumFaker && rng(100) < 20 ? 'first' : 'after';
-  return { seerFaker, mediumFaker, seerTiming, mediumTiming };
+  const pick = () => {
+    const useMad = mad.length && (!wolves.length || rng(2) === 0);
+    return useMad ? mad[0] : wolves.length ? wolves[rng(wolves.length)] : '';
+  };
+  const seerFaker = rng(100) < 30 ? pick() : '';
+  let mediumFaker = rng(100) < 10 ? pick() : '';
+  if (mediumFaker === seerFaker) mediumFaker = '';
+  return { seerFaker, mediumFaker, seerTiming: 'first', mediumTiming: 'first' };
 }
 
-// AI の人物それぞれに、今回の気分・進め方のこだわり（なるべく重ならない）・最初に気になった人を配る
+// GMの対抗確認で、誰が対抗して名乗るか（AI の人物だけ。本物は必ず、偽者はくじ）。
+// 狂人が先に決め、人狼はそれを見て決める（狂人が出たら潜みやすい。出なければ自分が出やすい）。
+// 並び順はくじで混ぜるので、出てきた順番から正体は分からない。
+export const COUNTER_ODDS = { madman: { seer: 70, medium: 25 }, wolfAlone: { seer: 50, medium: 25 }, wolfWithMad: { seer: 20, medium: 10 } };
+export function decideCounters(s, role, rng) {
+  const al = alive(s).filter(id => id !== HUMAN);
+  const claimedRole = id => s.claims.some(c => c.who === id && c.role === role);
+  const fakingOther = id => s.claims.some(c => c.who === id && c.role !== role && c.role !== 'villager');
+  const out = [];
+  al.filter(id => s.roles[id] === role && !claimedRole(id)).forEach(id => out.push({ id, real: true }));
+  const mad = al.find(id => s.roles[id] === 'madman' && !claimedRole(id) && !fakingOther(id));
+  const madOut = !!mad && rng(100) < COUNTER_ODDS.madman[role];
+  if (madOut) out.push({ id: mad, fake: true });
+  const wolfIn = idsOf(s).some(id => isWolf(s, id) && claimedRole(id));
+  const wolves = al.filter(id => isWolf(s, id) && !claimedRole(id) && !fakingOther(id));
+  if (!wolfIn && wolves.length && rng(100) < (madOut ? COUNTER_ODDS.wolfWithMad : COUNTER_ODDS.wolfAlone)[role]) out.push({ id: wolves[rng(wolves.length)], fake: true });
+  for (let i = out.length - 1; i > 0; i--) { const k = rng(i + 1); [out[i], out[k]] = [out[k], out[i]]; }
+  return out;
+}
+
 export function dealFlavor(rng, ids) {
   const ai = ids.filter(id => id !== HUMAN);
   const ideas = shuffle(IDEAS, rng);
@@ -312,7 +328,7 @@ export function recordClaim(s, who, claim) {
 
 // 「確定」：公開情報だけで本物とみなしてよい占い師・霊媒師。
 // 本物のAIは偽者が名乗ると次の巡で必ず対抗し、偽者も本物が名乗ると次の巡で対抗するので、
-// 名乗りが1人のまま次の巡が始まり、名乗りより前にいなくなった人もおらず、確かな食い違いもなければ確定とする。
+// 名乗りが1人のままGMの対抗確認が済み、名乗りより前にいなくなった人もおらず、確かな食い違いもなければ確定とする。
 export function confirmedClaims(s) {
   const out = {};
   for (const role of ['seer', 'medium']) {
@@ -321,15 +337,13 @@ export function confirmedClaims(s) {
     if (who.length !== 1) continue;
     const id = who[0];
     const first = cs.reduce((a, c) => ((c.round ?? 0) < (a.round ?? 0) ? c : a), cs[0]);
-    // 名乗りの後に、最後まで回った巡が1つ以上あること（対抗する人がいれば、その巡のうちに出てくる）
-    const full = (s.fullRounds || []).find(r => r > (first.round ?? 0));
-    if (!full) continue;
-    // その巡より前にいなくなった人がいれば、その人が本物だった可能性が残る
-    const nextDay = (s.roundDays && s.roundDays[full]) ?? first.day;
+    // GMの対抗確認が済んでいること（対抗する人がいれば、そこで出てくる）
+    if (!cs.some(c => c.checked)) continue;
+    // 名乗りより前にいなくなった人がいれば、その人が本物だった可能性が残る
     const goneBefore = idsOf(s).some(x => {
       if (x === id) return false;
       const st = s.status[x];
-      return st.state === 'killed' ? st.day <= nextDay : st.state === 'exiled' ? st.day < nextDay : false;
+      return st.state === 'killed' ? st.day <= first.day : st.state === 'exiled' ? st.day < first.day : false;
     });
     if (goneBefore) continue;
     // 確かな食い違い：「人狼だった」と言った相手が夜に襲われた（人狼は仲間を襲えない）

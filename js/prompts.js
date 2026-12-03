@@ -19,6 +19,29 @@ export const claimResult = (role, r) => (role === 'guard' ? `${NAME[r.target]}�
 
 // ---------- 公開情報 ----------
 
+// 人狼だけが分かること：名乗った人のうち人狼でない人と、その結果を、人狼の知っている事実と照らし合わせる
+export function wolfReadout(s) {
+  const out = [];
+  const wolf = id => s.roles[id] === 'wolf';
+  for (const role of ['seer', 'medium']) {
+    const who = [...new Set(s.claims.filter(c => c.role === role).map(c => c.who))].filter(x => !wolf(x));
+    if (who.length < 2) continue;
+    const name = roleName(role);
+    const verdict = {};
+    who.forEach(id => {
+      const res = s.claims.filter(c => c.who === id && c.role === role).flatMap(c => c.results || []);
+      if (res.some(r => s.roles[r.target] && (r.wolf !== wolf(r.target)))) verdict[id] = 'fake';
+      else if (res.some(r => r.wolf && wolf(r.target))) verdict[id] = 'real';
+    });
+    const fake = who.find(id => verdict[id] === 'fake');
+    const real = who.find(id => verdict[id] === 'real');
+    if (fake && who.length === 2) out.push(`人狼のあなたから見ると、${name}を名乗る${NAME[fake]}は結果が事実と食い違うので偽者、つまり狂人。もう一人の${NAME[who.find(x => x !== fake)]}が本物。`);
+    else if (real && who.length === 2) out.push(`人狼のあなたから見ると、${name}を名乗る${NAME[real]}は人狼を正しく当てているので本物。もう一人の${NAME[who.find(x => x !== real)]}は狂人。`);
+    else out.push(`人狼のあなたから見ると、${name}を名乗る${who.map(x => NAME[x]).join('と')}は人狼ではない。この中の一人が本物で、残りは狂人（どちらが狂人かは、結果が事実と食い違うまで分からない）。狂人は人狼の味方だが、あなたが誰かは知らない。`);
+  }
+  return out;
+}
+
 export function publicFacts(s) {
   const lines = [];
   lines.push(`現在：${s.day}日目（${phaseLabel(s)}）`);
@@ -288,6 +311,7 @@ export function roleSheet(s, id) {
   if (r === 'wolf') {
     L.push(`あなたは人狼。仲間の人狼は${(k.partners || []).map(x => NAME[x] + (s.status[x].state === 'alive' ? '' : '（もういない）')).join('、')}。狂人が誰かは知らない。`);
     L.push('人間のふりをして生き残り、人間側を減らすのが目的。嘘をついてよい。占い師や霊媒師を偽って名乗るのもよい（偽るなら結果も作り、前に言ったことと矛盾させない）。仲間をかばいすぎて怪しまれないように。自分が人狼だとは絶対に言わない。');
+    wolfReadout(s).forEach(x => L.push(x));
     const n = s.secret.nights.filter(x => x.attack).map(x => `${x.day}日目の夜に${NAME[x.attack]}を襲った`);
     if (n.length) L.push('これまでの襲撃：' + n.join('、'));
     L.push(WOLF_THEORY);
