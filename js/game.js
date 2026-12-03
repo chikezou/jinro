@@ -952,7 +952,7 @@ export class Game {
     const tag = s.phase === 'revote' ? `${s.day}日目・決選投票` : `${s.day}日目・議論`;
     if (s.phase === 'day' && !s.log.some(e => e.type === 'system' && e.text === tag)) this.header(tag);
     const entries = [{ type: 'speech', who: HUMAN, text: t || '……' }];
-    if (claim && claim.role && claim.role !== 'wolf' && claim.role !== 'madman') {
+    if (claim && claim.role && E.canClaim(s, HUMAN, claim.role)) {
       const prior = s.claims.filter(c => c.who === HUMAN && c.role === claim.role);
       const known = prior.flatMap(c => c.results || []).map(r => r.target);
       const c = E.recordClaim(s, HUMAN, { role: claim.role, results: (claim.results || []).filter(r => r && E.idsOf(s).includes(r.target) && r.target !== HUMAN)

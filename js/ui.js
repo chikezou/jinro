@@ -595,6 +595,8 @@ $('claim-add').onclick = () => addClaimRow();
 function fillClaim(roleChanged) {
   const s = game.s;
   const role = $('claim-role').value;
+  // 人間側は本当の役職しか名乗れない（村人は「村人です」だけ）。人狼・狂人は人狼・狂人以外を名乗れる
+  [...$('claim-role').options].forEach(o => { o.hidden = o.disabled = !E.canClaim(s, HUMAN, o.value); });
   if (!roleChanged) $('claim-role').value = ['seer', 'medium', 'guard'].includes(s.roles[HUMAN]) ? s.roles[HUMAN] : 'villager';
   const r = $('claim-role').value;
   $('claim-rows').replaceChildren();
