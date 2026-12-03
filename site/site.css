@@ -136,10 +136,10 @@ details.qa .a p { margin: 0 0 10px; }
 .toc { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 18px 0 0; padding: 0; list-style: none; }
 .toc a { color: var(--gold); text-decoration: none; font-size: 14.5px; }
 @media (max-width: 600px) {
-  .nav .wrap { gap: 0 18px; padding-top: 6px; }
+  .nav .wrap { gap: 0 14px; padding-top: 6px; }
   .nav .home { flex: 1 0 calc(100% - 100px); order: 0; }
   .nav .btn { order: 1; padding: 6px 14px; min-height: 34px; }
-  .nav a.link { order: 2; padding: 8px 2px; }
+  .nav a.link { order: 2; padding: 8px 1px; font-size: 13.5px; }
   .steps > li { padding-left: 52px; }
   .steps > li::before { width: 36px; height: 36px; line-height: 34px; font-size: 16px; }
   .steps > li:not(:last-child)::after { left: 18px; top: 42px; }
@@ -182,3 +182,5 @@ details.qa .a p { margin: 0 0 10px; }
 .impression { margin: 12px 0 4px; padding: 12px 16px; background: rgba(201,164,92,.07); border-left: 3px solid var(--gold-dim); font-size: 15px; line-height: 1.75; }
 .impression b { display: block; font: 700 13px var(--sans); color: var(--gold); margin-bottom: 2px; }
 .page-head p + p { margin-top: 10px; }
+.doc h3 { font-family: var(--serif); font-size: 19px; color: var(--paper); margin: 22px 0 6px; }
+.doc ul li b { color: var(--paper); }
