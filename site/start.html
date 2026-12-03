@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>はじめかた｜洋館人狼事件</title>
+<meta name="description" content="洋館人狼事件を遊ぶまでの手順。OpenRouter の登録、ゲームでのログイン、おすすめのモデルと1ゲームの費用の目安。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<nav class="nav" aria-label="サイト内の案内">
+  <div class="wrap">
+    <a class="home" href="./">洋館人狼事件</a>
+    <a class="link" href="start.html" aria-current="page">はじめかた</a>
+    <a class="link" href="faq.html">よくある質問</a>
+    <a class="btn primary" href="../">遊ぶ</a>
+  </div>
+</nav>
+
+<main>
+  <div class="wrap">
+    <header class="page-head">
+      <h1>はじめかた</h1>
+      <p>このゲームは、AIを動かす費用を遊ぶ人が自分で支払う仕組みです。AIの窓口として OpenRouter というサービスを使います。登録から最初のゲームまで、10分ほどで済みます。</p>
+      <ul class="toc">
+        <li><a href="#need">用意するもの</a></li>
+        <li><a href="#steps">遊ぶまでの手順</a></li>
+        <li><a href="#models">おすすめのモデル</a></li>
+        <li><a href="#free">無料で試すには</a></li>
+        <li><a href="#claude">Claude版</a></li>
+      </ul>
+    </header>
+
+    <section class="band doc" id="need">
+      <h2>用意するもの</h2>
+      <ul>
+        <li>パソコンかスマホのブラウザ（Chrome、Safari、Edge など）</li>
+        <li>OpenRouter のアカウント（メールアドレスか Google アカウントで作れます）</li>
+        <li>有料のモデルを使うなら、OpenRouter に入れるクレジット（クレジットカードなどで数ドルから）</li>
+      </ul>
+      <p class="mut">ゲームそのものは無料で、作者に支払いが届くことはありません。支払うのは、AIを使った分の料金だけです。</p>
+    </section>
+
+    <section class="band doc" id="steps">
+      <h2>遊ぶまでの手順</h2>
+      <ol class="steps">
+        <li>
+          <h3>OpenRouter に登録する</h3>
+          <p><a href="https://openrouter.ai/" rel="noopener">openrouter.ai</a> を開き、右上の「Sign up」からアカウントを作ります。本人確認の画面が出たら、指示に従ってください。</p>
+        </li>
+        <li>
+          <h3>クレジットを入れる</h3>
+          <p>OpenRouter の「Credits」の画面から、使う分のクレジットを入れます。まずは5ドル程度で十分です。安いモデルなら数十ゲーム、標準のモデルでも5〜7ゲームほど遊べます。</p>
+          <p class="mut">無料のモデルだけで試す場合は、この手順は飛ばせます（<a href="#free">無料で試すには</a>）。</p>
+        </li>
+        <li>
+          <h3>ゲームを開き、「設定」から OpenRouter にログインする</h3>
+          <p><a href="../">ゲーム</a>を開き、右上の「設定」を押します。「AIの接続先」で「OpenRouter にログインして使う」を選び、「ログイン」を押してください。OpenRouter の画面で許可すると、ゲームに戻ってきます。</p>
+          <img class="shot" src="../assets/site/shot-settings.webp" width="560" height="724" alt="ゲームの設定画面。AIの接続先で「OpenRouter にログインして使う」を選び、その下の「ログイン」を押す。" loading="lazy">
+          <div class="tip"><b>キーの利用上限</b>：ログインのときに、このゲーム専用のキーが作られます。「ログイン時に作るキーの利用上限」で、そのキーで使える金額の上限を決められます（初めは5ドル）。アカウントの残高とは別の上限なので、上限に達したら設定で上げるか、ログインし直してください。</div>
+        </li>
+        <li>
+          <h3>モデルを選ぶ</h3>
+          <p>同じ設定画面の「モデル」の欄で「一覧から選ぶ」を押し、使うモデルを選びます。迷ったら <b>Gemini 3.7 Flash</b> がおすすめです（<a href="#models">おすすめのモデル</a>）。</p>
+        </li>
+        <li>
+          <h3>遊び方を選んで始める</h3>
+          <p>設定を閉じると、最初の画面に戻ります。名前と自己紹介の一言を入れて「参加者として遊ぶ」か、外から見抜く「探偵として観戦する」を選んでください。</p>
+          <img class="shot wide" src="../assets/site/shot-start.webp" width="1100" height="760" alt="ゲームの最初の画面。名前と自己紹介の一言を入れ、下の「参加者として遊ぶ」か「探偵として観戦する」を押す。" loading="lazy">
+          <p class="mut">1ゲームはおよそ30分〜1時間です。途中でブラウザを閉じても、同じブラウザで開けば続きから遊べます。</p>
+        </li>
+      </ol>
+    </section>
+
+    <section class="band doc" id="models">
+      <h2>おすすめのモデル</h2>
+      <p>モデルによって、AIたちの賢さ（推理の筋の通り方、反論の受け止め方）と費用が変わります。費用は作者が実際に遊んだときの目安で、ゲームの長さによって上下します。</p>
+      <table class="models">
+        <thead><tr><th>モデル</th><th>手応え</th><th>1ゲームの目安</th></tr></thead>
+        <tbody>
+          <tr><td>Gemini 3.7 Flash<br><code>google/gemini-3.7-flash</code></td><td>おすすめ。費用と賢さのバランスがよく、会話が崩れにくい</td><td class="num">約0.7〜1ドル</td></tr>
+          <tr><td>Claude Haiku 5.5<br><code>anthropic/claude-haiku-5.5</code></td><td>とても安い。込み入った推理はやや苦手</td><td class="num">約0.2ドル</td></tr>
+          <tr><td>Claude Sonnet 5.5<br><code>anthropic/claude-sonnet-5.5</code></td><td>いちばん人間らしい手応え。費用は高め</td><td class="num">約5ドル</td></tr>
+        </tbody>
+      </table>
+      <div class="tip"><b>費用を抑える組み合わせ</b>：「軽い用事のモデル」（投票・夜の行動・GMの答え）に Claude Haiku 5.5 を入れると、台詞の手応えはそのままに、費用を1〜2割ほど下げられます。</div>
+    </section>
+
+    <section class="band doc" id="free">
+      <h2>無料で試すには</h2>
+      <p>OpenRouter には、名前の最後に <code>:free</code> が付いた無料のモデルがあります。ただし、無料のモデルは1日に使える回数が少なく（クレジットを一度も買っていない場合は1日50回）、このゲームは1ゲームで100回前後AIを呼ぶため、最後まで遊べないことがほとんどです。混雑して止まることもよくあります。</p>
+      <p>AIを呼ばずにゲームの流れだけを見たいときは、設定の「AIの接続先」で「ダミー」を選んでください。台詞は決まった文になりますが、無料で最後まで動きます。</p>
+    </section>
+
+    <section class="band doc" id="claude">
+      <h2>Claude版<span class="soon">準備中</span></h2>
+      <p>Claude の有料プランをお持ちの方向けに、Claude の中で開いて遊ぶ版を準備しています。OpenRouter の登録が要らず、AIの利用分はプランの上限から差し引かれます。公開したら、ここでお知らせします。</p>
+      <p>困ったときは<a href="faq.html">よくある質問</a>をご覧ください。</p>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>洋館人狼事件　制作：chikezou</span>
+    <span><a href="./">トップ</a>　<a href="faq.html">よくある質問</a>　<a href="../">ゲームを開く</a></span>
+  </div>
+</footer>
+</body>
+</html>

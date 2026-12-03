@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>よくある質問｜洋館人狼事件</title>
+<meta name="description" content="洋館人狼事件の費用、キーの安全、エラーが出たとき、遊び方についてのよくある質問。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<nav class="nav" aria-label="サイト内の案内">
+  <div class="wrap">
+    <a class="home" href="./">洋館人狼事件</a>
+    <a class="link" href="start.html">はじめかた</a>
+    <a class="link" href="faq.html" aria-current="page">よくある質問</a>
+    <a class="btn primary" href="../">遊ぶ</a>
+  </div>
+</nav>
+
+<main>
+  <div class="wrap">
+    <header class="page-head">
+      <h1>よくある質問</h1>
+      <p>見出しを押すと答えが開きます。</p>
+      <ul class="toc">
+        <li><a href="#cost">費用</a></li>
+        <li><a href="#safety">キーと安全</a></li>
+        <li><a href="#errors">エラーが出たとき</a></li>
+        <li><a href="#play">遊び方</a></li>
+      </ul>
+    </header>
+
+    <section class="band doc" id="cost">
+      <h2>費用</h2>
+      <details class="qa"><summary>1ゲームでいくらかかりますか？</summary><div class="a">
+        <p>選ぶモデルで変わります。作者が遊んだときの目安は、Claude Haiku 5.5 で約0.2ドル、Gemini 3.7 Flash で約0.7〜1ドル、Claude Sonnet 5.5 で約5ドルでした。1ゲームでAIを100回前後呼ぶので、話し合いが長引くほど少し高くなります。</p>
+        <p>ゲームの画面にある「AIの呼び出し」の欄で、そのゲームで使った回数と費用を確かめられます。</p>
+      </div></details>
+      <details class="qa"><summary>お金は誰に支払うのですか？</summary><div class="a">
+        <p>AIを使った分の料金を、あなたの OpenRouter のアカウントから支払います。作者に支払いが届くことはありません。ゲームそのものは無料です。</p>
+      </div></details>
+      <details class="qa"><summary>使いすぎが心配です</summary><div class="a">
+        <p>ログインのときに作られるこのゲーム専用のキーには、使える金額の上限を付けられます（初めは5ドル）。上限に達すると、それ以上は使われません。OpenRouter に入れるクレジットを少なめにしておくのも確実な方法です。</p>
+      </div></details>
+      <details class="qa"><summary>ChatGPT や Claude の月額プランで遊べますか？</summary><div class="a">
+        <p>月額プランは、それぞれの会社のアプリの中で使うためのものなので、このゲーム（OpenRouter 版）からは使えません。Claude の有料プランをお持ちの方向けには、Claude の中で遊べる版を準備しています。</p>
+      </div></details>
+      <details class="qa"><summary>無料で遊べますか？</summary><div class="a">
+        <p>OpenRouter の無料モデル（名前の最後が <code>:free</code>）は1日に使える回数が少なく、1ゲームを最後まで遊ぶのは難しいことがほとんどです。流れだけを見たいときは、設定で「ダミー」を選ぶと、AIを呼ばずに最後まで動きます。くわしくは<a href="start.html#free">はじめかた</a>をご覧ください。</p>
+      </div></details>
+    </section>
+
+    <section class="band doc" id="safety">
+      <h2>キーと安全</h2>
+      <details class="qa"><summary>キーはどこに保存されますか？</summary><div class="a">
+        <p>あなたのブラウザの中だけです。作者のサーバーには送られません。ゲームは、あなたのブラウザから OpenRouter に直接つながってAIを呼びます。</p>
+        <p>設定の「キーの保存先」で「このタブだけ」を選ぶと、タブを閉じたときにキーが消えます。共用のパソコンではこちらがおすすめです。</p>
+      </div></details>
+      <details class="qa"><summary>キーを人に見せてもいいですか？</summary><div class="a">
+        <p>見せないでください。キーを知っている人は、あなたの残高でAIを使えてしまいます。もし知られてしまったら、OpenRouter の「Keys」の画面でそのキーを削除し、ゲームでログインし直してください。</p>
+      </div></details>
+      <details class="qa"><summary>ゲームで入力した内容はどうなりますか？</summary><div class="a">
+        <p>あなたの発言は、AIへの指示の一部として、選んだモデルの提供元に送られます。提供元の扱いは OpenRouter と各提供元の方針によります。特に無料のモデルは、入力を学習に使う提供元のことがあるので、個人的な情報は書かないでください。</p>
+      </div></details>
+    </section>
+
+    <section class="band doc" id="errors">
+      <h2>エラーが出たとき</h2>
+      <details class="qa"><summary>「混んでいます」「429」と出て止まりました</summary><div class="a">
+        <p>AIの提供元が混雑しています。少し待ってから、同じボタンをもう一度押してください。続くようなら、設定で別のモデルを選ぶか、「予備のモデル」を入れておくと、混雑時に自動で切り替わります。</p>
+        <p>無料のモデルで「今日の上限」と出た場合は、その日はもう使えません。日本時間の朝9時にリセットされます。</p>
+      </div></details>
+      <details class="qa"><summary>「402」「残高が足りません」と出ました</summary><div class="a">
+        <p>2つの場合があります。OpenRouter の残高が足りないときは、クレジットを追加してください。「キーの利用上限」と出たときは、残高ではなく、このゲーム用のキーの上限に達しています。設定でログインし直すと、新しいキーが作られます。</p>
+      </div></details>
+      <details class="qa"><summary>「モデルが選ばれていません」と出ました</summary><div class="a">
+        <p>設定の「モデル」の欄が空です。「一覧から選ぶ」でモデルを選んでください。</p>
+      </div></details>
+      <details class="qa"><summary>途中で止まってしまいました</summary><div class="a">
+        <p>ゲームは一手ごとにブラウザに保存されています。エラーの原因を直したら、同じボタンを押すと続きから進みます。ページを開き直しても大丈夫です。</p>
+      </div></details>
+      <details class="qa"><summary>画面が古いままのようです</summary><div class="a">
+        <p>ブラウザが古いファイルを覚えていることがあります。強制再読み込みをしてください（Windows は Ctrl + Shift + R、Mac は Cmd + Shift + R）。「設定」のいちばん下に「このページの版」が出ているので、更新が反映されたかを確かめられます。</p>
+      </div></details>
+    </section>
+
+    <section class="band doc" id="play">
+      <h2>遊び方</h2>
+      <details class="qa"><summary>1ゲームにどれくらい時間がかかりますか？</summary><div class="a">
+        <p>およそ30分〜1時間です。AIが答えを返すのに1回あたり数秒〜十数秒かかるので、その待ち時間を含みます。</p>
+      </div></details>
+      <details class="qa"><summary>スマホでも遊べますか？</summary><div class="a">
+        <p>遊べます。ブラウザでゲームのページを開いてください。</p>
+      </div></details>
+      <details class="qa"><summary>参加者と探偵の違いは？</summary><div class="a">
+        <p>参加者として遊ぶと、あなたも10人の一人として役職を告げられ、話し合いと投票に加わります。探偵として観戦すると、議論には加わらず、人狼だと思う人を最大2人まで指名します。早く当てるほど高い得点になり、外すと減点です。</p>
+      </div></details>
+      <details class="qa"><summary>GMに質問できるのですか？</summary><div class="a">
+        <p>できます。発言欄の左の切り替えで「GMにこっそり質問」を選ぶと、ルールや公開された情報について、あなただけに答えてくれます。皆の前でルールを確かめたいときは、「GMにみんなの前で確認（ルール）」を選んでください。</p>
+      </div></details>
+      <details class="qa"><summary>追放されたり襲われたりしたら、もう遊べませんか？</summary><div class="a">
+        <p>舞台裏に移り、先に退場した人たちと一緒に、全員の役職を見ながら残りのゲームを観戦できます。舞台裏の人たちとは話もできます。舞台裏の声は、広間の人たちには届きません。</p>
+      </div></details>
+      <details class="qa"><summary>AIがおかしなことを言います</summary><div class="a">
+        <p>AIは時々、ルールを取り違えたり、筋の通らない疑い方をしたりします。ゲームの側でもかなり手当てしていますが、モデルの賢さに左右されます。気になるときは、より賢いモデルに変えてみてください。</p>
+      </div></details>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>洋館人狼事件　制作：chikezou</span>
+    <span><a href="./">トップ</a>　<a href="start.html">はじめかた</a>　<a href="../">ゲームを開く</a></span>
+  </div>
+</footer>
+</body>
+</html>

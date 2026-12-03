@@ -13,104 +13,17 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
-<style>
-/*
-VOICE: 老紳士GMからの招待状。丁寧で、少し不穏。
-IDEA: 封蝋つきの招待状が、夜の洋館の前に置かれている。遊ぶボタンは「招待に応じる」。
-PICTURE: 作者のキービジュアル（月夜の洋館と招かれた人々）と、その下に差し込まれた招待状。
-COLOUR and TYPE: 葡萄酒色の夜・燭台の金・羊皮紙・封蝋の深紅／しっぽり明朝B1＋Zen角ゴシック。
-LAYOUT: 看板（洋館＋招待状）→招かれた人々→このゲームについて→遊ぶのに必要なもの→お知らせ。
-*/
-:root {
-  --night: #2b1216; --ink: #1a0d10; --gold: #c9a45c; --gold-dim: #9c8150;
-  --paper: #eee2c6; --paper-ink: #3a2a20; --seal: #8a2a33; --text: #eadfd0; --mut: #b8a896;
-  --serif: "Shippori Mincho B1", "Hiragino Mincho ProN", "Yu Mincho", serif;
-  --sans: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", sans-serif;
-}
-* { box-sizing: border-box; min-width: 0; }
-html { scroll-behavior: smooth; }
-body { margin: 0; background: var(--ink); color: var(--text); font: 16px/1.8 var(--sans); overflow-x: clip; }
-a { color: var(--gold); }
-a:focus-visible, .btn:focus-visible, .cast button:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
-.wrap { max-width: 1080px; margin: 0 auto; padding: 0 max(5vw, 18px); }
-
-/* 看板：夜の洋館と招待状 */
-.hero { position: relative; background: linear-gradient(180deg, #0d0a14 0%, var(--night) 55%, var(--ink) 100%); overflow: hidden; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.banner { display: block; width: 100%; height: clamp(220px, 33.35vw, 760px); object-fit: cover; object-position: center 40%; -webkit-mask-image: linear-gradient(180deg, #000 90%, transparent); mask-image: linear-gradient(180deg, #000 90%, transparent); }
-.card {
-  position: relative; z-index: 1; width: min(560px, 92vw); margin: clamp(4px, 1vw, 16px) auto 0; padding: 40px 44px 36px;
-  background: linear-gradient(160deg, #f4ead2, var(--paper) 55%, #e2d3b0);
-  color: var(--paper-ink); border-radius: 3px; box-shadow: 0 30px 60px rgba(0,0,0,.55), 0 0 0 1px rgba(90,60,30,.25) inset, 0 0 0 7px rgba(255,255,255,.18) inset;
-  transform: rotate(-1.2deg); animation: settle 900ms cubic-bezier(.2,.8,.2,1) both;
-}
-@keyframes settle { from { opacity: 0; transform: translateY(26px) rotate(-4deg); } to { opacity: 1; transform: rotate(-1.2deg); } }
-.card .to { font-family: var(--serif); font-size: 15px; margin: 0 0 18px; color: #6a5440; }
-.card p.letter { font-family: var(--serif); font-size: 16.5px; line-height: 2.05; margin: 0 0 16px; }
-.card .sign { font-family: var(--serif); text-align: right; margin: 6px 64px 0 0; color: #5a4532; }
-.seal { position: absolute; right: -22px; bottom: -24px; width: 86px; height: 86px; }
-.accept { position: relative; z-index: 1; display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin: 38px auto 0; padding-bottom: 64px; }
-.btn { display: inline-block; text-decoration: none; font: 700 16px/1 var(--sans); padding: 16px 26px; border-radius: 6px; min-height: 48px; }
-.btn.primary { background: var(--gold); color: #24130f; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
-.btn.primary:hover { background: #d9b874; }
-.btn.ghost { color: var(--paper); border: 1px solid rgba(238,226,198,.5); background: rgba(26,13,16,.35); }
-.btn.ghost:hover { border-color: var(--paper); }
-.accept .note { flex-basis: 100%; text-align: center; color: var(--mut); font-size: 13px; margin: 2px 0 0; }
-
-/* 本文 */
-section.band { padding: clamp(48px, 7vw, 88px) 0; }
-section.band + section.band { border-top: 1px solid rgba(201,164,92,.16); }
-h2 { font-family: var(--serif); font-weight: 700; font-size: clamp(26px, 3.6vw, 34px); line-height: 1.25; margin: 0 0 10px; color: var(--paper); }
-.lead { color: var(--mut); margin: 0 0 30px; max-width: 36em; }
-
-/* 招かれた人々 */
-.cast { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 18px; }
-.cast li { text-align: center; }
-.cast button { all: unset; cursor: default; display: block; margin: 0 auto 10px; border-radius: 50%; }
-.cast img { width: 104px; height: 104px; border-radius: 50%; object-fit: cover; object-position: center top; display: block; box-shadow: 0 0 0 2px rgba(201,164,92,.35), 0 10px 22px rgba(0,0,0,.45); background: #222; }
-.cast .nm { font-family: var(--serif); font-weight: 700; font-size: 19px; color: var(--paper); }
-.cast .job { font-size: 13px; color: var(--gold-dim); }
-.cast .tr { font-size: 13.5px; color: var(--mut); line-height: 1.6; margin-top: 4px; }
-.cast li.left .nm::after { content: "館を出ていく"; display: block; font: 500 11px var(--sans); color: #c58a8a; }
-.gm { display: flex; gap: 20px; align-items: center; margin-top: 40px; padding: 20px 22px; border-left: 3px solid var(--gold); background: rgba(201,164,92,.06); max-width: 640px; }
-.gm img { width: 84px; height: 84px; border-radius: 50%; object-fit: cover; object-position: center top; flex: none; }
-.gm p { margin: 0; color: var(--mut); }
-.gm b { font-family: var(--serif); color: var(--paper); font-size: 18px; display: block; }
-
-/* このゲームについて */
-.about { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 34px; }
-.about h3 { font-family: var(--serif); font-size: 20px; line-height: 1.4; color: var(--paper); margin: 0 0 8px; }
-.about p { margin: 0; color: var(--mut); }
-
-/* 必要なもの */
-.need { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
-.need div { padding: 24px 26px; background: rgba(238,226,198,.05); border: 1px solid rgba(238,226,198,.12); border-radius: 8px; }
-.need h3 { font-family: var(--serif); font-size: 20px; color: var(--paper); margin: 0 0 6px; }
-.need p { margin: 0 0 10px; color: var(--mut); }
-.need .cost { color: var(--paper); }
-.soon { display: inline-block; font-size: 12px; padding: 2px 9px; border-radius: 10px; background: rgba(201,164,92,.16); color: var(--gold); margin-left: 6px; vertical-align: 2px; }
-
-/* お知らせ */
-.news { list-style: none; margin: 0; padding: 0; max-width: 720px; }
-.news li { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 16px; padding: 12px 0; border-bottom: 1px solid rgba(238,226,198,.1); }
-.news time { color: var(--gold-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
-
-footer { padding: 36px 0 48px; color: var(--mut); font-size: 13.5px; border-top: 1px solid rgba(201,164,92,.16); }
-footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; }
-
-@media (max-width: 760px) {
-  .about, .need { grid-template-columns: minmax(0, 1fr); gap: 22px; }
-  .card { padding: 30px 24px 30px; }
-  .seal { width: 66px; height: 66px; right: -10px; bottom: -18px; }
-  .card .sign { margin-right: 52px; }
-  .cast { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
-  .cast img { width: 88px; height: 88px; }
-  .news li { grid-template-columns: minmax(0, 1fr); gap: 0; }
-}
-@media (prefers-reduced-motion: reduce) { .card { animation: none; } html { scroll-behavior: auto; } }
-</style>
+<link rel="stylesheet" href="site.css">
 </head>
 <body>
+<nav class="nav" aria-label="サイト内の案内">
+  <div class="wrap">
+    <a class="home" href="./" aria-current="page">洋館人狼事件</a>
+    <a class="link" href="start.html">はじめかた</a>
+    <a class="link" href="faq.html">よくある質問</a>
+    <a class="btn primary" href="../">遊ぶ</a>
+  </div>
+</nav>
 
 <header class="hero">
   <h1 class="sr">洋館人狼事件 〜閉ざされた館の真相〜</h1>
@@ -185,7 +98,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: s
           <p>Claude の有料プランをお持ちなら、Claude の中で開く版で、追加の支払いなしに遊べるようにする予定です。利用分はプランの上限から差し引かれます。</p>
         </div>
       </div>
-      <p class="lead" style="margin-top:24px">登録の手順とおすすめのモデルは「はじめかた」のページで紹介する予定です<span class="soon">準備中</span></p>
+      <p class="lead" style="margin-top:24px">登録の手順とおすすめのモデルは<a href="start.html">「はじめかた」</a>で、費用やエラーのことは<a href="faq.html">「よくある質問」</a>で紹介しています。</p>
     </div>
   </section>
 
@@ -205,7 +118,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: s
 <footer>
   <div class="wrap">
     <span>洋館人狼事件　制作：chikezou</span>
-    <span><a href="../">ゲームを開く</a>　<a href="https://github.com/chikezou/jinro">GitHub</a></span>
+    <span><a href="start.html">はじめかた</a>　<a href="faq.html">よくある質問</a>　<a href="../">ゲームを開く</a>　<a href="https://github.com/chikezou/jinro">GitHub</a></span>
   </div>
 </footer>
 
