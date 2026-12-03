@@ -84,6 +84,11 @@ WorldOS 版の問題（秘密の漏れ、知識の忘却、物語が勝手に進
 - Gemini 3.6/3.7/3.8 Flash は 2026-12-31 までの導入価格。2027-01-01 から入力1.50・出力7.50ドル/100万トークン（2倍）。「2027年からは約2倍」を併記する。
 - 3.8 は思考トークンが多めで、同じ作業でも 3.7 より割高になりうる（外部比較で約1.4倍）。
 
+## Claude版の公開（2026-12-03）
+- ユーザーが一般公開した（read: public）。https://claude.ai/artifact/GC5kQBKm2Kor8HchLvWg8g
+- 以後の publish_files には shared_live: "public" と artifact_title: "洋館人狼事件" が要る。
+- 宣言している capability：sample, downloads。
+
 ## 検討リスト（今は作らない）
 - Claude版のモデル選択：今は js/ai.js の CLAUDE_MODELS と index.html の選択肢でモデル名を直接指定。新しいモデルが出たら、名前を書き換えるか、格の名前（賢い／標準／軽い＝modelTier だけ）に切り替えるかを決める。
 
