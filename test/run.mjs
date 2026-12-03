@@ -24,6 +24,21 @@ await test('配役：9人に役職が正しい数だけ配られる', () => {
   }
 });
 
+await test('配役：初めて遊ぶ参加者は村人に固定され、配役の数は崩れない', () => {
+  for (let seed = 1; seed < 50; seed++) {
+    const s = E.newGame(seed, { mode: 'player', humanRole: 'villager' });
+    assert.equal(s.roles.you, 'villager');
+    const c = {};
+    Object.values(s.roles).forEach(r => { c[r] = (c[r] || 0) + 1; });
+    assert.deepEqual(c, { villager: 3, seer: 1, medium: 1, guard: 1, wolf: 2, madman: 1 });
+    const wolves = s.ids.filter(id => s.roles[id] === 'wolf');
+    wolves.forEach(w => assert.deepEqual(s.knowledge[w].partners, wolves.filter(x => x !== w)));
+  }
+  const seen = new Set();
+  for (let seed = 1; seed < 80; seed++) seen.add(E.newGame(seed, { mode: 'player' }).roles.you);
+  assert.ok(seen.size > 1, '固定しないときはランダム');
+});
+
 await test('投票：不正・欠けた票・自分への票は棄権', () => {
   const s = E.newGame(1);
   const r = E.tally(s, [

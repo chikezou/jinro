@@ -40,7 +40,7 @@ export function deal(rng, ids = IDS) {
 }
 
 // opt.mode: 'detective'（観戦）| 'player'（参加）。参加モードでは6人から1人がプロローグで館を出ていき、
-// 残る8人と人間で9人になる。opt.leaver で出ていく人を固定できる（テスト用）。
+// 残る8人と人間で9人になる。opt.leaver で出ていく人を固定できる（テスト用）。opt.humanRole で参加者の役職を固定できる。
 export function newGame(seed, opt = {}) {
   const rng = makeRng(seed);
   const mode = opt.mode === 'player' ? 'player' : 'detective';
@@ -51,6 +51,11 @@ export function newGame(seed, opt = {}) {
     ids = [...IDS.filter(x => x !== leaver), HUMAN];
   }
   const roles = deal(rng, ids);
+  // opt.humanRole：参加者の役職を固定する（初めて遊ぶ人は村人）。その役職を持っていた人と入れ替える
+  if (mode === 'player' && opt.humanRole && roles[HUMAN] !== opt.humanRole) {
+    const other = ids.find(id => id !== HUMAN && roles[id] === opt.humanRole);
+    if (other) [roles[HUMAN], roles[other]] = [roles[other], roles[HUMAN]];
+  }
   const plan = fakePlan(rng, ids, roles);
   // 本物の占い師が名乗るタイミング：first（すぐ）30%／asked（促されてから）40%／late（2日目の朝まで様子を見る）30%
   const cr = rng(100);

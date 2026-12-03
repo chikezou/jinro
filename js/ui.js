@@ -555,7 +555,8 @@ function startGame(mode) {
     if (!name) { $('start-name').focus(); return; }
     if (Object.entries(NAME).some(([id, n]) => id !== HUMAN && n === name)) { alertText(`「${name}」は登場人物と同じ名前です。別の名前にしてください。`); return; }
     settings.playerName = name; settings.playerIntro = ($('start-intro').value || '').trim(); saveSettings();
-    game.start(undefined, { mode: 'player', name, intro: settings.playerIntro });
+    // 初めて遊ぶ人は村人から（役職の能力や嘘の名乗りは、慣れてから）
+    game.start(undefined, { mode: 'player', name, intro: settings.playerIntro, humanRole: settings.firstTime !== 'no' ? 'villager' : '' });
   } else game.start(undefined, { mode: 'detective' });
   render();
 }
