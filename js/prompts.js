@@ -49,7 +49,10 @@ export function publicFacts(s) {
     const who = [...set];
     const al = who.filter(x => s.status[x].state === 'alive');
     const tag = x => NAME[x] + (s.status[x].state === 'alive' ? '' : '（もういない）');
-    const gone = idsOf(s).filter(x => s.status[x].state !== 'alive' && !s.claims.some(c => c.who === x && c.role !== 'villager'));
+    // 名乗りより前にいなくなった人だけが「本物が名乗れなかった」候補。名乗りの後も広間にいて黙っていた人は、本物なら黙っていないので数えない
+    const claimDay = Math.min(...s.claims.filter(c => c.role === r && set.has(c.who)).map(c => c.day));
+    const goneBefore = x => { const st = s.status[x]; return st.state === 'killed' ? st.day <= claimDay : st.state === 'exiled' ? st.day < claimDay : false; };
+    const gone = idsOf(s).filter(x => s.status[x].state !== 'alive' && goneBefore(x) && !s.claims.some(c => c.who === x && c.role !== 'villager'));
     return who.length === 1
       ? `- ${roleName(r)}を名乗っているのは${tag(who[0])}だけ（同じ役職を名乗った人はいない）${gone.length ? `。ただし、本物がすでに追放されたり襲われたりして名乗れないだけ、という可能性は残る（${gone.map(x => NAME[x]).join('・')}は何も名乗らずにいなくなった。いなくなった人の役職は明かされない）。本物の可能性は高めだが、確定ではない` : ''}`
       : `- ${roleName(r)}を名乗ったのは${who.map(tag).join('と')}の${who.length}人（本物は1人だけ。${al.length < who.length ? '一部はもういない' : 'どちらかは偽者'}）`;

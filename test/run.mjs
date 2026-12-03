@@ -50,6 +50,17 @@ await test('あと何回外せるか：最悪の場合（狩人の守りなし�
   assert.equal(E.marginCases(s).cases.length, 2);
 });
 
+await test('名乗りが1人：名乗りの後に黙っていなくなった人は「本物が名乗れなかった」候補にしない', async () => {
+  const { publicFacts } = await import('../js/prompts.js');
+  const s = E.newGame(4); s.day = 2; s.phase = 'day';
+  const [a, b, c] = E.idsOf(s);
+  E.recordClaim(s, a, { role: 'seer', results: [] }); s.claims[0].day = 1;
+  s.status[b] = { state: 'exiled', day: 1 };
+  assert.ok(!publicFacts(s).includes('確定ではない'), '同じ日の名乗りの後に追放された人は数えない');
+  s.status[c] = { state: 'killed', day: 1 };
+  assert.ok(publicFacts(s).includes('確定ではない'), '名乗りより前に襲われた人は数える');
+});
+
 await test('投票：不正・欠けた票・自分への票は棄権', () => {
   const s = E.newGame(1);
   const r = E.tally(s, [
