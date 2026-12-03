@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>洋館人狼事件</title>
+<meta name="description" content="山奥の洋館に集められた10人。あなた以外の8人はAI。一人ずつ別々に考えるAIたちと遊ぶ、ブラウザの人狼ゲーム。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: 老紳士GMからの招待状。丁寧で、少し不穏。
+IDEA: 封蝋つきの招待状が、夜の洋館の前に置かれている。遊ぶボタンは「招待に応じる」。
+PICTURE: 月夜の洋館のシルエット（窓に灯り）と、その上の招待状。
+COLOUR and TYPE: 葡萄酒色の夜・燭台の金・羊皮紙・封蝋の深紅／しっぽり明朝B1＋Zen角ゴシック。
+LAYOUT: 看板（洋館＋招待状）→招かれた人々→このゲームについて→遊ぶのに必要なもの→お知らせ。
+*/
+:root {
+  --night: #2b1216; --ink: #1a0d10; --gold: #c9a45c; --gold-dim: #9c8150;
+  --paper: #eee2c6; --paper-ink: #3a2a20; --seal: #8a2a33; --text: #eadfd0; --mut: #b8a896;
+  --serif: "Shippori Mincho B1", "Hiragino Mincho ProN", "Yu Mincho", serif;
+  --sans: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", sans-serif;
+}
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--ink); color: var(--text); font: 16px/1.8 var(--sans); overflow-x: clip; }
+a { color: var(--gold); }
+a:focus-visible, .btn:focus-visible, .cast button:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 max(5vw, 18px); }
+
+/* 看板：夜の洋館と招待状 */
+.hero { position: relative; background: radial-gradient(120% 90% at 70% 0%, #4a1d24 0%, var(--night) 45%, var(--ink) 100%); padding: 56px 0 0; overflow: hidden; }
+.hero .scene { position: absolute; inset: auto 0 0 0; height: clamp(230px, 35vw, 440px); pointer-events: none; }
+.hero .scene svg { width: 100%; height: 100%; display: block; }
+.card {
+  position: relative; z-index: 1; width: min(560px, 92vw); margin: 0 auto; padding: 40px 44px 36px;
+  background: linear-gradient(160deg, #f4ead2, var(--paper) 55%, #e2d3b0);
+  color: var(--paper-ink); border-radius: 3px; box-shadow: 0 30px 60px rgba(0,0,0,.55), 0 0 0 1px rgba(90,60,30,.25) inset, 0 0 0 7px rgba(255,255,255,.18) inset;
+  transform: rotate(-1.2deg); animation: settle 900ms cubic-bezier(.2,.8,.2,1) both;
+}
+@keyframes settle { from { opacity: 0; transform: translateY(26px) rotate(-4deg); } to { opacity: 1; transform: rotate(-1.2deg); } }
+.card .to { font-family: var(--serif); font-size: 15px; margin: 0 0 18px; color: #6a5440; }
+.card h1 { font-family: var(--serif); font-weight: 800; font-size: clamp(36px, 6.4vw, 54px); line-height: 1.05; letter-spacing: .06em; margin: 0 0 20px; color: #2a1a12; text-wrap: balance; }
+.card p.letter { font-family: var(--serif); font-size: 16.5px; line-height: 2.05; margin: 0 0 16px; }
+.card .sign { font-family: var(--serif); text-align: right; margin: 6px 64px 0 0; color: #5a4532; }
+.seal { position: absolute; right: -22px; bottom: -24px; width: 86px; height: 86px; }
+.accept { position: relative; z-index: 1; display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin: 38px auto 0; padding-bottom: clamp(220px, 33vw, 420px); }
+.btn { display: inline-block; text-decoration: none; font: 700 16px/1 var(--sans); padding: 16px 26px; border-radius: 6px; min-height: 48px; }
+.btn.primary { background: var(--gold); color: #24130f; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+.btn.primary:hover { background: #d9b874; }
+.btn.ghost { color: var(--paper); border: 1px solid rgba(238,226,198,.5); background: rgba(26,13,16,.35); }
+.btn.ghost:hover { border-color: var(--paper); }
+.accept .note { flex-basis: 100%; text-align: center; color: var(--mut); font-size: 13px; margin: 2px 0 0; }
+
+/* 本文 */
+section.band { padding: clamp(48px, 7vw, 88px) 0; }
+section.band + section.band { border-top: 1px solid rgba(201,164,92,.16); }
+h2 { font-family: var(--serif); font-weight: 700; font-size: clamp(26px, 3.6vw, 34px); line-height: 1.25; margin: 0 0 10px; color: var(--paper); }
+.lead { color: var(--mut); margin: 0 0 30px; max-width: 36em; }
+
+/* 招かれた人々 */
+.cast { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 18px; }
+.cast li { text-align: center; }
+.cast button { all: unset; cursor: default; display: block; margin: 0 auto 10px; border-radius: 50%; }
+.cast img { width: 104px; height: 104px; border-radius: 50%; object-fit: cover; object-position: center top; display: block; box-shadow: 0 0 0 2px rgba(201,164,92,.35), 0 10px 22px rgba(0,0,0,.45); background: #222; }
+.cast .nm { font-family: var(--serif); font-weight: 700; font-size: 19px; color: var(--paper); }
+.cast .job { font-size: 13px; color: var(--gold-dim); }
+.cast .tr { font-size: 13.5px; color: var(--mut); line-height: 1.6; margin-top: 4px; }
+.cast li.left .nm::after { content: "館を出ていく"; display: block; font: 500 11px var(--sans); color: #c58a8a; }
+.gm { display: flex; gap: 20px; align-items: center; margin-top: 40px; padding: 20px 22px; border-left: 3px solid var(--gold); background: rgba(201,164,92,.06); max-width: 640px; }
+.gm img { width: 84px; height: 84px; border-radius: 50%; object-fit: cover; object-position: center top; flex: none; }
+.gm p { margin: 0; color: var(--mut); }
+.gm b { font-family: var(--serif); color: var(--paper); font-size: 18px; display: block; }
+
+/* このゲームについて */
+.about { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 34px; }
+.about h3 { font-family: var(--serif); font-size: 20px; line-height: 1.4; color: var(--paper); margin: 0 0 8px; }
+.about p { margin: 0; color: var(--mut); }
+
+/* 必要なもの */
+.need { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+.need div { padding: 24px 26px; background: rgba(238,226,198,.05); border: 1px solid rgba(238,226,198,.12); border-radius: 8px; }
+.need h3 { font-family: var(--serif); font-size: 20px; color: var(--paper); margin: 0 0 6px; }
+.need p { margin: 0 0 10px; color: var(--mut); }
+.need .cost { color: var(--paper); }
+.soon { display: inline-block; font-size: 12px; padding: 2px 9px; border-radius: 10px; background: rgba(201,164,92,.16); color: var(--gold); margin-left: 6px; vertical-align: 2px; }
+
+/* お知らせ */
+.news { list-style: none; margin: 0; padding: 0; max-width: 720px; }
+.news li { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 16px; padding: 12px 0; border-bottom: 1px solid rgba(238,226,198,.1); }
+.news time { color: var(--gold-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+footer { padding: 36px 0 48px; color: var(--mut); font-size: 13.5px; border-top: 1px solid rgba(201,164,92,.16); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; }
+
+@media (max-width: 760px) {
+  .about, .need { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .card { padding: 30px 24px 30px; }
+  .seal { width: 66px; height: 66px; right: -10px; bottom: -18px; }
+  .card .sign { margin-right: 52px; }
+  .cast { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
+  .cast img { width: 88px; height: 88px; }
+  .news li { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .card { animation: none; } html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="scene" aria-hidden="true">
+    <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMax slice">
+      <defs>
+        <radialGradient id="moon" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#f6ecd0"/><stop offset=".6" stop-color="#e9d9ae"/><stop offset="1" stop-color="#e9d9ae" stop-opacity="0"/></radialGradient>
+        <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f0c10"/><stop offset="1" stop-color="#120708"/></linearGradient>
+        <radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffcf7a" stop-opacity=".9"/><stop offset="1" stop-color="#ffcf7a" stop-opacity="0"/></radialGradient>
+      </defs>
+      <circle cx="980" cy="70" r="70" fill="url(#moon)" opacity=".75"/>
+      <circle cx="980" cy="70" r="34" fill="#f3e6c2" opacity=".9"/>
+      <!-- 遠くの森 -->
+      <path d="M0 300 L40 260 L70 290 L110 240 L150 285 L190 250 L230 290 L270 255 L300 300 L0 300Z M900 300 L940 250 L980 285 L1020 245 L1060 280 L1100 240 L1140 280 L1200 255 L1200 300Z" fill="#2a1015" opacity=".8"/>
+      <!-- 洋館 -->
+      <g fill="#160709">
+        <rect x="380" y="190" width="440" height="140"/>
+        <polygon points="370,192 600,110 830,192"/>
+        <rect x="350" y="150" width="70" height="180"/><polygon points="342,152 385,95 428,152"/>
+        <rect x="780" y="150" width="70" height="180"/><polygon points="772,152 815,95 858,152"/>
+        <rect x="560" y="70" width="80" height="80"/><polygon points="552,72 600,20 648,72"/>
+        <rect x="470" y="96" width="14" height="40"/><rect x="720" y="100" width="14" height="40"/>
+      </g>
+      <!-- 灯りのともる窓 -->
+      <g>
+        <rect x="575" y="92" width="18" height="30" fill="#e8b65e"/><rect x="607" y="92" width="18" height="30" fill="#3a1a14"/>
+        <rect x="430" y="220" width="22" height="34" fill="#e8b65e"/><rect x="480" y="220" width="22" height="34" fill="#3a1a14"/>
+        <rect x="698" y="220" width="22" height="34" fill="#3a1a14"/><rect x="748" y="220" width="22" height="34" fill="#e8b65e"/>
+        <rect x="372" y="190" width="24" height="34" fill="#3a1a14"/><rect x="804" y="190" width="24" height="34" fill="#e8b65e"/>
+        <rect x="575" y="250" width="50" height="80" rx="25" fill="#e8b65e"/>
+        <circle cx="600" cy="285" r="70" fill="url(#glow)" opacity=".5"/>
+      </g>
+      <path d="M0 330 Q300 300 600 330 T1200 325 L1200 420 L0 420Z" fill="url(#hill)"/>
+      <path d="M560 420 L585 330 L615 330 L640 420Z" fill="#2a1216" opacity=".7"/>
+    </svg>
+  </div>
+
+  <div class="wrap">
+    <article class="card" aria-labelledby="title">
+      <p class="to">あなた様へ</p>
+      <h1 id="title">洋館人狼事件</h1>
+      <p class="letter">今宵、山奥の洋館にて、ささやかな遊戯を催します。お集まりいただくのは十名。皆様の中には、人の姿をした人狼が二体、紛れております。話し合い、疑い、投票で一人ずつ館を去っていただく。どうか、最後まで正しく見抜かれますよう。</p>
+      <p class="sign">遊戯の主催者　GM</p>
+      <svg class="seal" viewBox="0 0 100 100" aria-hidden="true">
+        <path d="M50 4 C62 6 66 14 76 14 C88 18 86 30 94 38 C98 50 90 58 92 68 C88 82 76 82 68 92 C56 98 48 92 38 94 C24 92 22 80 12 74 C4 64 10 54 6 44 C8 30 20 28 24 16 C34 6 42 8 50 4Z" fill="#8a2a33"/>
+        <circle cx="50" cy="50" r="31" fill="#7a2029" stroke="#a8434c" stroke-width="2"/>
+        <text x="50" y="61" text-anchor="middle" font-family="Shippori Mincho B1, serif" font-size="32" font-weight="800" fill="#d9a4a0">狼</text>
+      </svg>
+    </article>
+  </div>
+
+  <div class="accept wrap">
+    <a class="btn primary" href="../">招待に応じる（遊ぶ）</a>
+    <a class="btn ghost" href="#about">どんなゲームか見る</a>
+    <p class="note">ブラウザだけで遊べます。参加者として加わるか、探偵として観戦するかは、ゲームの最初の画面で選べます。</p>
+  </div>
+</header>
+
+<main>
+  <section class="band" id="cast">
+    <div class="wrap">
+      <h2>招かれた人々</h2>
+      <p class="lead">あなた以外の参加者は、みなAIが演じます。顔にカーソルを合わせるか、押すと、別の表情が見られます。参加者として遊ぶときは、このうち1人が最初に館を出ていき、あなたがその席に加わります。</p>
+      <ul class="cast" id="castlist"></ul>
+      <div class="gm">
+        <img src="../assets/chars/gm/smile.webp" alt="GM" width="84" height="84">
+        <p><b>GM</b>燕尾服の老紳士。皆を館に招き、遊戯を取り仕切る。ルールのことなら、ゲーム中にこっそり尋ねると答えてくれます。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="about">
+    <div class="wrap">
+      <h2>このゲームについて</h2>
+      <p class="lead">9人で遊ぶ定番の人狼です。役職は村人3・占い師・霊媒師・狩人・人狼2・狂人。</p>
+      <div class="about">
+        <div>
+          <h3>AIは一人ずつ、別々に考える</h3>
+          <p>8人のAIには、それぞれが知っていてよいことだけを渡しています。人狼は仲間を知り、占い師は自分の結果だけを知る。だから嘘も勘違いも、本物の人狼ゲームのように起こります。</p>
+        </div>
+        <div>
+          <h3>参加するか、見抜くか</h3>
+          <p>参加者として話し合いと投票に加わるか、探偵として外から観戦し、人狼だと思う人を指名して得点を競うか。毎回、配役も人狼側の作戦も変わります。</p>
+        </div>
+        <div>
+          <h3>退場したら、舞台裏へ</h3>
+          <p>追放されたり襲われたりしたら、舞台裏へ。先に退場した人たちと、全員の役職を見ながら、残りのゲームを観戦できます。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="need">
+    <div class="wrap">
+      <h2>遊ぶのに必要なもの</h2>
+      <p class="lead">AIを動かす費用は、遊ぶ人それぞれが自分の契約で支払う仕組みです。作者に支払いが届くことはありません。</p>
+      <div class="need">
+        <div>
+          <h3>OpenRouter のアカウント</h3>
+          <p>ゲームの設定から OpenRouter にログインし、使うAIのモデルを選びます。キーはあなたのブラウザの中にだけ保存されます。</p>
+          <p class="cost">1ゲームの目安：約0.2〜1ドル（選ぶモデルによります）</p>
+        </div>
+        <div>
+          <h3>Claude のプラン<span class="soon">準備中</span></h3>
+          <p>Claude の有料プランをお持ちなら、Claude の中で開く版で、追加の支払いなしに遊べるようにする予定です。利用分はプランの上限から差し引かれます。</p>
+        </div>
+      </div>
+      <p class="lead" style="margin-top:24px">登録の手順とおすすめのモデルは「はじめかた」のページで紹介する予定です<span class="soon">準備中</span></p>
+    </div>
+  </section>
+
+  <section class="band" id="news">
+    <div class="wrap">
+      <h2>お知らせ</h2>
+      <ul class="news">
+        <li><time datetime="2026-12-03">2026年12月3日</time><span>登場人物のイラストを追加しました。表情は5種類です。</span></li>
+        <li><time datetime="2026-12-02">2026年12月2日</time><span>舞台裏を追加しました。退場したあとも、先に退場した人たちと話しながら観戦できます。</span></li>
+        <li><time datetime="2026-12-02">2026年12月2日</time><span>AIが反論を受けて考えを見直すようになりました。</span></li>
+        <li><time datetime="2026-11-30">2026年11月30日</time><span>1日目だけの投票先「サイコロ」と、皆で決める「今日の決まり」を追加しました。</span></li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>洋館人狼事件　制作：chikezou</span>
+    <span><a href="../">ゲームを開く</a>　<a href="https://github.com/chikezou/jinro">GitHub</a></span>
+  </div>
+</footer>
+
+<script>
+{
+  const CAST = [
+    ['kuroda', '黒田', '税理士', '冷静に、要点を整理して話す。'],
+    ['misaki', 'ミサキ', 'カフェ店員', '人を信じやすく、表情の変化に気づく。'],
+    ['ren', 'レン', '中古車販売', '社交的な話し上手。'],
+    ['aya', 'アヤ', '看護師', '人の話をよく聞く。橘とは学生時代からの親友。'],
+    ['todo', '藤堂', '建設会社経営', '豪快なまとめ役。ユイの父。'],
+    ['yuto', 'ユウト', '大学院生', '自信家の合理主義者。理屈で押す。'],
+    ['yui', 'ユイ', '高校生', '物怖じせず、鋭い一言を放つ。藤堂の娘。'],
+    ['tachibana', '橘', '弁護士', '事実と推測を分けて考える。'],
+    ['ishida', '石田', '元公務員', '慎重で、見立てをはっきり語る。'],
+    ['hayakawa', 'ハヤカワ', 'カメラマン', '「こんな茶番に付き合えるか」。'],
+  ];
+  const list = document.getElementById('castlist');
+  CAST.forEach(([id, name, job, trait]) => {
+    const li = document.createElement('li');
+    if (id === 'hayakawa') li.className = 'left';
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('aria-label', name + 'の表情を変える');
+    const img = document.createElement('img');
+    const faces = ['normal', 'smile', 'surprised', 'angry', 'sad'];
+    let k = 0;
+    const set = f => { img.src = `../assets/chars/${id}/${f}.webp`; };
+    img.alt = name; img.width = 104; img.height = 104; img.loading = 'lazy';
+    set('normal');
+    b.addEventListener('mouseenter', () => set('smile'));
+    b.addEventListener('mouseleave', () => set(faces[k]));
+    b.addEventListener('click', () => { k = (k + 1) % faces.length; set(faces[k]); });
+    b.appendChild(img);
+    const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = name;
+    const jb = document.createElement('div'); jb.className = 'job'; jb.textContent = job;
+    const tr = document.createElement('div'); tr.className = 'tr'; tr.textContent = trait;
+    li.append(b, nm, jb, tr);
+    list.appendChild(li);
+  });
+}
+</script>
+</body>
+</html>
