@@ -309,9 +309,21 @@ function exportButton(s) {
     const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
     const d = new Date();
     const p = n => String(n).padStart(2, '0');
+    const filename = `jinro-record-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
+    const flash = t => { const o = '記録を書き出す'; b.textContent = t; setTimeout(() => { b.textContent = o; }, 5000); };
+    // Claude の中ではページから直接ダウンロードできないので、Claude の保存機能を使う
+    if (inClaude) {
+      let dl = null;
+      try { dl = window.claude && (await window.claude.use('downloads')); } catch { /* */ }
+      if (dl) {
+        try { await dl.save({ filename, data: blob }); flash('保存しました'); }
+        catch (e) { flash(e && e.code === 'declined' ? '保存を取りやめました' : e && e.code === 'rate_limited' ? '少し待ってからもう一度' : '保存できませんでした'); }
+        return;
+      }
+    }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `jinro-record-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
+    a.download = filename;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   };
