@@ -251,7 +251,7 @@ function renderBoard() {
       const side = ['wolf', 'madman'].includes(s.roles[HUMAN]) ? 'wolves' : 'village';
       kids.push(el('p', 'win', s.winner === 'draw' ? 'あなた：引き分け' : s.winner === side ? 'あなた：勝利' : 'あなた：敗北'));
     }
-    if (s.detective) {
+    if (s.detective && !game.isPlayer) {
       kids.push(el('p', '', `探偵：${s.detective.result}　${s.detective.total > 0 ? '+' : ''}${s.detective.total}点`));
       kids.push(ul(s.detective.list.map(n => li(`${NAME[n.target]}（${n.day}日目）`, `${n.correct ? '正解' : '誤り'} ${n.score > 0 ? '+' : ''}${n.score}`, '', n.correct ? 'ok' : 'bad'))));
     }
@@ -260,15 +260,18 @@ function renderBoard() {
   }
 
   if (game.isPlayer) parts.push(mySection(s));
-  parts.push(sec('参加者', [ul(s.ids.map(id => {
+  const plist = ul(s.ids.map(id => {
     const st = s.status[id];
     let tag = st.state === 'alive' ? '生存' : st.state === 'exiled' ? `${st.day}日目 追放` : `${st.day}日目 死亡`;
     if (game.bsLive() && id !== HUMAN) tag = `${ROLES[s.roles[id]]}・${tag}`; // 舞台裏にいる間は配役が見える
     const row = li(NAME[id] + (id === HUMAN ? '（あなた）' : ''), tag, st.state === 'alive' ? '' : 'dead', st.state === 'alive' ? '' : 'bad');
     row.prepend(avImg(id, 'normal', 'av mini' + (st.state === 'alive' ? '' : ' gone')));
     row.insertBefore(guessCells(s, id), row.lastChild);
+    row.classList.add('prow');
     return row;
-  })), el('p', 'note', `プロローグで死亡：${NAME[s.leaver || 'hayakawa']}`)]));
+  }));
+  plist.classList.add('plist'); // 列をそろえる（顔・名前・見立て2列・状態）
+  parts.push(sec('参加者', [plist, el('p', 'note', `プロローグで死亡：${NAME[s.leaver || 'hayakawa']}`)]));
 
   parts.push(sec('名乗り出', s.claims.length ? [ul(E.mergedClaims(s).map(c => {
     const res = c.results.map(r => (c.role === 'guard' ? `${NAME[r.target]}を守り切った` : `${NAME[r.target]}${r.wolf ? '＝人狼' : '＝人間'}`)).join('・');
