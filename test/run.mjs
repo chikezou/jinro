@@ -213,6 +213,23 @@ await test('考えすぎて返事が切れたら、考える量を少なめに�
   assert.ok(bodies[1].max_tokens > bodies[0].max_tokens);
 });
 
+await test('自動の名乗り：名乗りに反対する台詞には付け足さず差し替え、一人称は人物に合わせる', () => {
+  const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(1) });
+  const g = new Game(ai, { storage: null, rng: E.makeRng(1) });
+  g.start(1);
+  const s = g.s; s.day = 1; s.phase = 'day';
+  // ユウトを霊媒師にして、偽者が先に霊媒師を名乗った形
+  const old = E.idsOf(s).find(x => s.roles[x] === 'medium');
+  s.roles[old] = s.roles.yuto; s.roles.yuto = 'medium';
+  const other = E.idsOf(s).find(x => x !== 'yuto' && s.roles[x] === 'wolf');
+  E.recordClaim(s, other, { role: 'medium', results: [] });
+  const v = g.checkSpeech('yuto', { speech: '霊媒師の名乗り出には反対です。結果がない段階で名乗っても意味がない。', claim: null }, { mode: 'discussion', counter: true });
+  const f = g.autoFix('yuto', { speech: '霊媒師の名乗り出には反対です。' }, v);
+  assert.ok(f.claim && f.claim.role === 'medium');
+  assert.ok(!/反対/.test(f.speech), f.speech);
+  assert.ok(/僕/.test(f.speech) && !/私/.test(f.speech), f.speech);
+});
+
 await test('投票：不正・欠けた票・自分への票は棄権', () => {
   const s = E.newGame(1);
   const r = E.tally(s, [
@@ -601,7 +618,7 @@ await test('偽の占い師（人間の狂人）が名乗ると、GMの対抗確
     assert.ok(c, `seed ${seed}: 本物の占い師が名乗り出ていない`);
     assert.deepEqual(c.results, s.knowledge[seer].seer.map(k => ({ target: k.target, wolf: k.wolf })));
     const line = s.log.filter(e => e.type === 'speech' && e.who === seer).pop();
-    assert.ok(line.text.includes('本物の占い師は私'), line.text);
+    assert.ok(/本物の占い師は(私|僕|俺)/.test(line.text), line.text);
   }
 });
 

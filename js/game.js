@@ -382,8 +382,8 @@ export class Game {
         || (mco === 'early' && s.day >= 1 && (seerOut || roleAsk || s.talks >= 3)));
       const seerDue2 = seerDue || (r === 'seer' && allRule);
       if (seerDue2 || medDue) counters.push({ id, counter: true, due: true, topic: r === 'medium' && !k.medium.length
-        ? '霊媒師として名乗り出る（結果はまだない。今日から、追放された人が人狼かどうかを確かめられると伝える）'
-        : `${ROLES[r]}として名乗り出て、これまでの結果をすべて伝える。議論を前に進めるため、今が名乗る時` });
+        ? '霊媒師として名乗り出る（結果はまだない。今日から、追放された人が人狼かどうかを確かめられると伝える）。普段は隠れるべきだと考えていても、今は名乗ると決めた。名乗ることに反対する話はしない'
+        : `${ROLES[r]}として名乗り出て、これまでの結果をすべて伝える。議論を前に進めるため、今が名乗る時。名乗ることに反対する話はしない` });
     });
     // 人狼側の作戦：本物（または誰か）が名乗り出たら、担当が対抗して偽って名乗る。先に名乗る作戦なら自分から
     const plan = s.secret && s.secret.plan;
@@ -907,9 +907,15 @@ export class Game {
       const claimedBefore = this.s.claims.some(c => c.who === id && c.role === r);
       const need = claimedBefore ? this.unreported(id) : ks;
       const add = need.filter(k => !speech.includes(NAME[k.target])).map(k => `${addressOf(id, k.target)}は${k.wolf ? '人狼でした' : '人狼ではありませんでした'}`).join('。');
-      const lead = v.problems.some(p => p.includes('偽者が')) && !claimedBefore
-        ? (P.rivalsOf(this.s, id, r).length ? `……黙っていられません。本物の${ROLES[r]}は私です。` : `……言います。私が${ROLES[r]}です。`) : '';
-      speech = (speech + ' ' + lead + (add ? (r === 'seer' ? '占いの結果です。' : '霊媒の結果です。') + add + '。' : '')).trim();
+      // 一人称はその人物の話し方に合わせる（ユウトなら「僕」）
+      const me = (/一人称「(.+?)」/.exec((PLAYERS.find(p => p.id === id) || {}).speech || '') || [])[1] || '私';
+      const forced = v.problems.some(p => p.includes('偽者が')) && !claimedBefore;
+      const lead = forced
+        ? (P.rivalsOf(this.s, id, r).length ? `……黙っていられません。本物の${ROLES[r]}は${me}です。` : `……ここで言います。${me}が${ROLES[r]}です。`) : '';
+      // 名乗ることに反対していた台詞の後ろに名乗りを付けると支離滅裂になるので、その場合は台詞を名乗りだけに差し替える
+      const against = forced && /(反対|名乗(っても|る必要は?ない|らない方が|るべきでない|るのは早)|隠れ(て|る)|伏せ)/.test(speech);
+      const body = against ? '' : speech;
+      speech = (body + ' ' + lead + (add ? (r === 'seer' ? '占いの結果です。' : '霊媒の結果です。') + add + '。' : '')).trim();
       return { speech, gesture: v.gesture, face: v.face, claim: { role: r, results: ks.map(k => ({ target: k.target, wolf: k.wolf })) } };
     }
     return { speech, gesture: v.gesture, face: v.face, claim: v.claim };
