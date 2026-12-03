@@ -442,11 +442,16 @@ export class Game {
     (s.rebuttals || []).filter(r => r.day === s.day).slice(-2).forEach(r => r.to
       .filter(x => !r.answered.includes(x) && al2.includes(x) && x !== HUMAN && al2.includes(r.who))
       .forEach(x => { if (!rebFor[x] && Object.keys(rebFor).length < 2) rebFor[x] = r; }));
+    // 疑いが集まった本人に、まず弁明の番を回す（巡ごとに1人）
+    const def = s.phase === 'day' ? this.needsDefense()[0] : null;
+    if (def) delete rebFor[def.id];
     const rebIds = Object.keys(rebFor);
     if (rebIds.length) {
       const head = lastH ? picked.filter(x => lastH.text.includes(NAME[x])).slice(0, 1) : [];
       picked = [...head, ...rebIds.filter(x => !head.includes(x)), ...picked.filter(x => !head.includes(x) && !rebIds.includes(x))].slice(0, Math.max(n, head.length + rebIds.length));
     }
+    if (def) picked = [def.id, ...picked.filter(x => x !== def.id)].slice(0, Math.max(n, 1));
+    const defTopic = d => `あなたへの疑いが集まっている（${d.acc.slice(-3).map(a => `${a.who === HUMAN ? NAME[HUMAN] + 'さん' : NAME[a.who]}「${a.text.slice(0, 50)}」`).join('、')}）。疑いの中身に具体的に答える：事実（名乗り出・結果・投票・発言）で反論できる点は反論し、認める点は認め、根拠が弱い疑いなら、どこが弱いかを示す。開き直りや挑発、相手を見下す言い方はしない`;
     const rebTopic = (id, r) => {
       const imp = ((s.impressions || {})[id] || {})[r.who];
       const was = imp ? `あなたは${NAME[r.who]}さんを「${P.LEVELS[imp.level + 2]}」と見ていた（根拠：${imp.why || '未記入'}）。` : `あなたは今日${NAME[r.who]}さんを疑う発言をした。`;
@@ -457,7 +462,8 @@ export class Game {
       id,
       ...(rebFor[id] ? { rebuttalOf: rebFor[id].who } : {}),
       // 反論への回答は、名指しへの返事よりも具体的なので優先する
-      topic: rebFor[id] ? rebTopic(id, rebFor[id])
+      topic: def && id === def.id ? defTopic(def)
+        : rebFor[id] ? rebTopic(id, rebFor[id])
         : (lastH && lastH.text.includes(NAME[id]) && i === 0) ? `${NAME[HUMAN]}さんに名指しされたことに答える`
         : (id === lead && narrowing) ? 'まとめ役として、ここまでの意見を整理し、今日の投票先の候補を2〜3人に絞って皆に示す（理由を添える。決めつけず、反対があれば聞く）'
         : needs.includes(id) ? pendTopic
@@ -566,13 +572,39 @@ export class Game {
     });
   }
   // その人を疑っている人（見立てが「疑う」以下か、今日その人への疑いを口にした人）
+  // 今日、x への疑いを口にした発言（だれが・どの文で・記録の何番目か）。プレイヤーの発言も含む
+  accusationsOf(x) {
+    const s = this.s;
+    const out = [];
+    s.log.forEach((e, i) => {
+      if (e.type !== 'speech' || e.day !== s.day || e.who === x || !e.who || e.tag === '舞台裏') return;
+      const hit = String(e.text || '').split(/(?<=[。！？])/).find(t => t.includes(NAME[x])
+        && /(怪し|疑(う|い|わしい|って)|人狼(だ|では|かも|じゃ)|投票(する|したい|します)|不自然|引っかか|違和感)/.test(t)
+        && !/(人狼ではな|人狼ではあり|人狼ではなか|人間で(した|す)|疑いは下げ|納得し|気になりません|疑ってはいない)/.test(t));
+      if (hit) out.push({ who: e.who, i, text: hit.trim() });
+    });
+    return out;
+  }
+  // 疑いが2人以上から出ているのに、そのあと本人がまだ話していない人（弁明の番を回す）
+  needsDefense() {
+    const s = this.s;
+    return E.alive(s).filter(x => x !== HUMAN).map(x => {
+      const acc = this.accusationsOf(x);
+      const by = [...new Set(acc.map(a => a.who))];
+      if (by.length < 2) return null;
+      const last = Math.max(...acc.map(a => a.i));
+      const spokeAfter = s.log.some((e, i) => i > last && e.type === 'speech' && e.who === x);
+      return spokeAfter ? null : { id: x, by, acc };
+    }).filter(Boolean).sort((a, b) => b.by.length - a.by.length);
+  }
+
   suspectersOf(x) {
     const s = this.s;
     const al = E.alive(s).filter(i => i !== x && i !== HUMAN);
     const byImp = al.filter(i => ((s.impressions || {})[i] || {})[x] && s.impressions[i][x].level <= -1);
     const sents = t => String(t || '').split(/(?<=[。！？])/);
     const said = al.filter(i => s.log.some(e => e.type === 'speech' && e.day === s.day && e.who === i
-      && sents(e.text).some(t => t.includes(NAME[x]) && /(怪し|疑(う|い|わしい|って)|人狼(だ|では|かも|じゃ)|投票(する|したい|します))/.test(t) && !/(人狼ではな|疑いは下げ|納得し)/.test(t))));
+      && sents(e.text).some(t => t.includes(NAME[x]) && /(怪し|疑(う|い|わしい|って)|人狼(だ|では|かも|じゃ)|投票(する|したい|します))/.test(t) && !/(人狼ではな|人狼ではあり|人間で(した|す)|疑いは下げ|納得し)/.test(t))));
     return [...new Set([...byImp, ...said])];
   }
   // 疑われている人の反論を記録し、疑っていた人に答える順番を回す

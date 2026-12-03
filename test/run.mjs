@@ -1466,4 +1466,27 @@ await test('舞台裏の状況整理：論理派がいれば朝と追放のあ�
   assert.ok(!m2[0].content.includes('状況整理：'));
 });
 
+await test('弁明の番：2人以上から疑われた本人に、次の巡で最初に答える番が回る', async () => {
+  const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(3) });
+  const g = new Game(ai, { storage: null, rng: E.makeRng(3) });
+  g.start(3, {});
+  await g.night0(); await g.morning();
+  const s = g.s;
+  const [x, a, b] = E.alive(s);
+  s.log.push({ type: 'speech', day: s.day, who: a, text: `${NM[x]}さんの話の進め方は、少し怪しいと思います。` });
+  s.log.push({ type: 'speech', day: s.day, who: b, text: `私も${NM[x]}さんに違和感があります。` });
+  s.log.push({ type: 'speech', day: s.day, who: a, text: `占いの結果、${NM[b]}さんは人狼ではありませんでした。` });
+  const d = g.needsDefense();
+  assert.ok(d.length === 1 && d[0].id === x && d[0].by.length === 2, JSON.stringify(d));
+  const plan = g.codePlan(4, {}, false);
+  assert.equal(plan[0].id, x);
+  assert.ok(plan[0].topic.includes('あなたへの疑いが集まっている') && plan[0].topic.includes('見下す言い方はしない'));
+  // 本人が話したら、もう回さない
+  s.log.push({ type: 'speech', day: s.day, who: x, text: 'その点は誤解です。' });
+  assert.equal(g.needsDefense().length, 0);
+  // プロローグに触れたこと自体は疑いの理由にならない
+  const { RULE_POINTS } = await import('../js/data.js');
+  assert.ok(RULE_POINTS.includes('プロローグの話題に触れたこと自体も、疑いの理由にはならない'));
+});
+
 console.log(`\n${passed} passed`);
