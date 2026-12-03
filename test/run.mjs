@@ -98,6 +98,19 @@ await test('対抗確認：本物は必ず、狂人と人狼はくじで対抗�
     if (list.length === 2) three++;
   }
   assert.ok(three > 0, '本物が先で3人になる形が起きない');
+  // 占い師が3人（人狼1・狂人1を含む）出たあとの霊媒師の対抗確認では、残りの人狼はまず出ない
+  let medFake = 0, tries = 0;
+  for (let seed = 1; seed <= 400; seed++) {
+    const s = E.newGame(seed); s.day = 1;
+    const ids = E.idsOf(s);
+    const seer = ids.find(x => s.roles[x] === 'seer'), mad = ids.find(x => s.roles[x] === 'madman'), w = ids.find(x => s.roles[x] === 'wolf');
+    const med = ids.find(x => s.roles[x] === 'medium');
+    [seer, mad, w].forEach(id => E.recordClaim(s, id, { role: 'seer', results: [] }));
+    E.recordClaim(s, med, { role: 'medium', results: [] });
+    tries++;
+    if (E.decideCounters(s, 'medium', E.makeRng(seed)).some(x => x.fake)) medFake++;
+  }
+  assert.ok(medFake < tries * 0.12, '占い師3人のあとに霊媒師の偽者が出すぎる ' + medFake);
   assert.ok(wolfFirst > 0, '人狼が先頭に来ない（並び順が固定）');
 });
 

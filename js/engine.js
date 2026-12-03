@@ -117,7 +117,7 @@ export function fakePlan(rng, ids, roles) {
 // GMの対抗確認で、誰が対抗して名乗るか（AI の人物だけ。本物は必ず、偽者はくじ）。
 // 狂人が先に決め、人狼はそれを見て決める（狂人が出たら潜みやすい。出なければ自分が出やすい）。
 // 並び順はくじで混ぜるので、出てきた順番から正体は分からない。
-export const COUNTER_ODDS = { madman: { seer: 70, medium: 25 }, wolfAlone: { seer: 50, medium: 25 }, wolfWithMad: { seer: 20, medium: 10 } };
+export const COUNTER_ODDS = { madman: { seer: 70, medium: 25 }, wolfAlone: { seer: 50, medium: 25 }, wolfWithMad: { seer: 20, medium: 10 }, wolfPartnerOut: { seer: 5, medium: 5 } };
 export function decideCounters(s, role, rng) {
   const al = alive(s).filter(id => id !== HUMAN);
   const claimedRole = id => s.claims.some(c => c.who === id && c.role === role);
@@ -129,7 +129,10 @@ export function decideCounters(s, role, rng) {
   if (madOut) out.push({ id: mad, fake: true });
   const wolfIn = idsOf(s).some(id => isWolf(s, id) && claimedRole(id));
   const wolves = al.filter(id => isWolf(s, id) && !claimedRole(id) && !fakingOther(id));
-  if (!wolfIn && wolves.length && rng(100) < (madOut ? COUNTER_ODDS.wolfWithMad : COUNTER_ODDS.wolfAlone)[role]) out.push({ id: wolves[rng(wolves.length)], fake: true });
+  // 仲間がもう別の役職を偽っているなら、2人そろって名乗り出るのはまれ（両方とも偽者だと見られ、まとめて追放されかねない）
+  const wolfFakingOther = idsOf(s).some(id => isWolf(s, id) && fakingOther(id));
+  const odds = wolfFakingOther ? COUNTER_ODDS.wolfPartnerOut : (madOut ? COUNTER_ODDS.wolfWithMad : COUNTER_ODDS.wolfAlone);
+  if (!wolfIn && wolves.length && rng(100) < odds[role]) out.push({ id: wolves[rng(wolves.length)], fake: true });
   for (let i = out.length - 1; i > 0; i--) { const k = rng(i + 1); [out[i], out[k]] = [out[k], out[i]]; }
   return out;
 }
