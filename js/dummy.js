@@ -73,8 +73,8 @@ export function makeDummy(seed = 7, { errorRate = 0.15 } = {}) {
         const t = meta.exiledYesterday;
         return { gesture: '意を決したように', speech: `私は霊媒師です。昨日追放された${addressOf(id, t)}は、人狼ではありませんでした。`, claim: { role: 'medium', results: [{ target: t, wolf: false }] }, memo: '霊媒師を偽って名乗った。' };
       }
-      // 人狼の一人が1日目に占い師を偽る（狂人も時々）
-      if ((role === 'wolf' || role === 'madman') && meta.day === 1 && !claimed && chance(role === 'wolf' ? 0.35 : 0.3) && meta.mode === 'discussion') {
+      // 作戦にない偽りの名乗り（まれ。対抗確認の外で名乗っても壊れないかの試験）
+      if ((role === 'wolf' || role === 'madman') && meta.day === 1 && !claimed && chance(0.03) && meta.mode === 'discussion') {
         const t = pick(others);
         return { gesture: '少し遅れて', speech: `待ってください。私も占い師です。初夜、${addressOf(id, t)}を占いましたが、人狼ではありませんでした。`, claim: { role: 'seer', results: [{ target: t, wolf: false }] }, memo: '占い師を偽って名乗った。' };
       }

@@ -250,8 +250,9 @@ function fakeOrder(s, id) {
   const out = [];
   const mad = s.roles[id] === 'madman';
   for (const role of ['seer', 'medium']) {
-    if (plan[role === 'seer' ? 'seerFaker' : 'mediumFaker'] !== id) continue;
     const done = s.claims.some(c => c.who === id && c.role === role);
+    // 作戦の担当、または対抗確認で偽って名乗った人
+    if (plan[role === 'seer' ? 'seerFaker' : 'mediumFaker'] !== id && !done) continue;
     const name = roleName(role);
     if (done) { out.push(`【あなたの作戦】あなたは${name}を偽って名乗っている。本物だと言い張り、毎朝、前と矛盾しない偽の結果を報告する。`); continue; }
     const first = plan[role === 'seer' ? 'seerTiming' : 'mediumTiming'] === 'first';
@@ -263,6 +264,8 @@ function fakeOrder(s, id) {
       : '偽の占い結果の出し方：仲間の人狼に「人狼ではなかった」と出してかばう手と、人間に「人狼だった」と言って追放させる手がある。かばいすぎると仲間ごと疑われるので、状況で選ぶ。');
     else out.push('偽の霊媒結果の出し方：追放された人について、本物と違う結果を言うと、どちらが本物かで人間側が迷う。');
   }
+  if (!out.length && !s.claims.some(c => c.who === id && ['seer', 'medium'].includes(c.role)))
+    out.push('【あなたの作戦】今は占い師も霊媒師も偽らない。誰かが名乗るとGMがほかに名乗る人を確かめるので、偽って名乗るかはそのときに決まる（指示があれば名乗る）。それ以外のときに、自分から役職を名乗らない。');
   return out;
 }
 
@@ -310,7 +313,7 @@ export function roleSheet(s, id) {
   }
   if (r === 'wolf') {
     L.push(`あなたは人狼。仲間の人狼は${(k.partners || []).map(x => NAME[x] + (s.status[x].state === 'alive' ? '' : '（もういない）')).join('、')}。狂人が誰かは知らない。`);
-    L.push('人間のふりをして生き残り、人間側を減らすのが目的。嘘をついてよい。占い師や霊媒師を偽って名乗るのもよい（偽るなら結果も作り、前に言ったことと矛盾させない）。仲間をかばいすぎて怪しまれないように。自分が人狼だとは絶対に言わない。');
+    L.push('人間のふりをして生き残り、人間側を減らすのが目的。嘘をついてよい。占い師や霊媒師を偽って名乗るかは、下の【あなたの作戦】に従う（偽るなら結果も作り、前に言ったことと矛盾させない）。仲間をかばいすぎて怪しまれないように。自分が人狼だとは絶対に言わない。');
     wolfReadout(s).forEach(x => L.push(x));
     const n = s.secret.nights.filter(x => x.attack).map(x => `${x.day}日目の夜に${NAME[x.attack]}を襲った`);
     if (n.length) L.push('これまでの襲撃：' + n.join('、'));
@@ -321,7 +324,7 @@ export function roleSheet(s, id) {
   }
   if (r === 'madman') {
     L.push('あなたは狂人。占われても人間と出る人間だが、人狼側の勝利を望んでいる。人狼が誰かは知らない。夜の能力はない。');
-    L.push('人間側を混乱させるのが目的。占い師や霊媒師を偽って名乗るのもよい（偽るなら結果も作り、矛盾させない）。自分が狂人だとは絶対に言わない。');
+    L.push('人間側を混乱させるのが目的。占い師や霊媒師を偽って名乗るかは、下の【あなたの作戦】に従う（偽るなら結果も作り、矛盾させない）。自分が狂人だとは絶対に言わない。');
     L.push(WOLF_THEORY.replace('人狼側の作戦の手がかり', '人狼側（あなた）の作戦の手がかり。あなたは人狼が誰か知らないので、仲間・襲撃の項は当てはまらない'));
     L.push(...fakeOrder(s, id));
   }

@@ -92,7 +92,7 @@ export function noCounterLine(role) {
 export function confirmLine(role, who, on) {
   const r = ROLES[role];
   return on
-    ? { type: 'gm', confirm: { role, who, on: true }, text: `${NAME[who]}様の${r}の名乗りに、対抗はございませんでした。ほかに名乗りうる方が先にいなくなったわけでもございません。${NAME[who]}様を、本物の${r}とみなしてよろしいかと存じます。お名前の下に「確定」の印をお付けいたします。` }
+    ? { type: 'gm', confirm: { role, who, on: true }, text: `${NAME[who]}様のほかに、${r}を名乗る方はいらっしゃいませんでした。ほかに名乗りうる方が先にいなくなったわけでもございません。${NAME[who]}様を、本物の${r}とみなしてよろしいかと存じます。お名前の下に「確定」の印をお付けいたします。` }
     : { type: 'gm', confirm: { role, who, on: false }, text: `${r}を名乗る方が、ほかにも現れました。${NAME[who]}様の「確定」の印は、外させていただきます。` };
 }
 

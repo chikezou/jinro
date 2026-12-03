@@ -114,6 +114,28 @@ await test('対抗確認：本物は必ず、狂人と人狼はくじで対抗�
   assert.ok(wolfFirst > 0, '人狼が先頭に来ない（並び順が固定）');
 });
 
+await test('占い師が3人名乗ったら、本物の霊媒師（AI）はくじに関係なく次の巡で名乗る', async () => {
+  let n = 0;
+  for (let seed = 1; seed <= 40 && n < 10; seed++) {
+    const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(seed) });
+    const g = new Game(ai, { storage: null, rng: E.makeRng(seed) });
+    g.start(seed);
+    const s = g.s;
+    s.secret.plan.mediumCO = 'result';
+    await g.night0(); await g.morning();
+    const ids = E.idsOf(s);
+    const med = ids.find(x => s.roles[x] === 'medium');
+    const three = ids.filter(x => x !== med).slice(0, 3);
+    three.forEach(id => { E.recordClaim(s, id, { role: 'seer', results: [] }); });
+    s.claims.forEach(c => { c.checked = true; });
+    if (s.claims.some(c => c.who === med)) continue;
+    const plan = await g.plan();
+    assert.ok(plan.some(p => p.id === med && p.counter), `seed ${seed}: 霊媒師が名乗りの予定に入っていない`);
+    n++;
+  }
+  assert.ok(n >= 5);
+});
+
 await test('投票：不正・欠けた票・自分への票は棄権', () => {
   const s = E.newGame(1);
   const r = E.tally(s, [
@@ -1406,7 +1428,7 @@ await test('プロローグの言動を疑いや投票の根拠にしない', as
 await test('霊媒師の名乗り：くじで1日目か結果の朝か。一人だけの名乗りは確定ではないと添える', async () => {
   const P = await import('../js/prompts.js');
   let early = 0, res = 0, earlyD1 = 0, resD1 = 0;
-  for (let seed = 1; seed <= 30; seed++) {
+  for (let seed = 1; seed <= 40; seed++) {
     const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(seed) });
     const g = new Game(ai, { storage: null, rng: E.makeRng(seed) });
     g.start(seed, {});
@@ -1414,9 +1436,11 @@ await test('霊媒師の名乗り：くじで1日目か結果の朝か。一人�
     for (let i = 0; i < 4 && g.actions().includes('talk'); i++) await g.talk();
     const s = g.s, med = s.ids.find(x => s.roles[x] === 'medium');
     const d1 = s.claims.some(c => c.who === med && c.role === 'medium' && c.day === 1);
-    if (s.secret.plan.mediumCO === 'early') { early++; if (d1) earlyD1++; } else { res++; if (d1) resD1++; }
+    // 占い師が3人名乗った日や、ほかの人が霊媒師を名乗った日は、くじに関係なく名乗るので数えない
+    const crowd = new Set(s.claims.filter(c => c.role === 'seer' && c.day === 1).map(c => c.who)).size >= 3 || s.claims.some(c => c.role === 'medium' && c.who !== med && c.day === 1);
+    if (s.secret.plan.mediumCO === 'early') { early++; if (d1) earlyD1++; } else if (!crowd) { res++; if (d1) resD1++; }
   }
-  assert.ok(early >= 8 && res >= 8, `${early}/${res}`);
+  assert.ok(early >= 8 && res >= 5, `${early}/${res}`);
   assert.ok(earlyD1 >= early * 0.8, `early ${earlyD1}/${early}`);
   assert.equal(resD1, 0);
   // 一人だけの名乗り：誰かが何も名乗らずにいなくなっていれば「確定ではない」

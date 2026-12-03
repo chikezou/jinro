@@ -124,6 +124,13 @@ export function decideCounters(s, role, rng) {
   const fakingOther = id => s.claims.some(c => c.who === id && c.role !== role && c.role !== 'villager');
   const out = [];
   al.filter(id => s.roles[id] === role && !claimedRole(id)).forEach(id => out.push({ id, real: true }));
+  // 作戦で担当が決まっていれば（夜の相談でプレイヤーの人狼が頼んだ場合など）、その人が名乗る
+  const planned = s.secret && s.secret.plan && s.secret.plan[role === 'seer' ? 'seerFaker' : 'mediumFaker'];
+  if (planned && ['wolf', 'madman'].includes(s.roles[planned]) && al.includes(planned) && !claimedRole(planned) && !fakingOther(planned) && !s.claims.some(c => c.who === planned)) {
+    out.push({ id: planned, fake: true });
+    for (let i = out.length - 1; i > 0; i--) { const k = rng(i + 1); [out[i], out[k]] = [out[k], out[i]]; }
+    return out;
+  }
   const mad = al.find(id => s.roles[id] === 'madman' && !claimedRole(id) && !fakingOther(id));
   const madOut = !!mad && rng(100) < COUNTER_ODDS.madman[role];
   if (madOut) out.push({ id: mad, fake: true });

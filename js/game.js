@@ -372,7 +372,9 @@ export class Game {
       const allRule = (s.rules || []).some(r2 => r2.day === s.day && /(名乗|一斉)/.test(r2.text));
       const mco = (s.secret && s.secret.plan && s.secret.plan.mediumCO) || 'result';
       const seerOut = s.claims.some(c => c.role === 'seer');
-      const medDue = r === 'medium' && (k.medium.length > 0 || allRule
+      // 占い師を3人以上が名乗ったら、霊媒師はくじに関係なく早めに名乗る（順に追放する進め方を霊媒の結果で確かめるため）
+      const seerCrowd = new Set(s.claims.filter(c => c.role === 'seer').map(c => c.who)).size >= 3;
+      const medDue = r === 'medium' && (k.medium.length > 0 || allRule || seerCrowd
         || (mco === 'early' && s.day >= 1 && (seerOut || roleAsk || s.talks >= 3)));
       const seerDue2 = seerDue || (r === 'seer' && allRule);
       if (seerDue2 || medDue) counters.push({ id, counter: true, due: true, topic: r === 'medium' && !k.medium.length
@@ -1031,8 +1033,8 @@ export class Game {
     for (const c of list) {
       if (s.status[c.id]?.state !== 'alive') continue;
       await this.speak(c.id, c.real
-        ? { mode: 'discussion', counter: true, topic: `${NAME[ck.who]}が${ROLES[ck.role]}を名乗り、GMが対抗を確認した。本物の${ROLES[ck.role]}はあなた。名乗り出て反論し、これまでの結果を伝える` }
-        : { mode: 'discussion', fake: ck.role, topic: `${NAME[ck.who]}が${ROLES[ck.role]}を名乗り、GMが対抗を確認した。あなたも${ROLES[ck.role]}だと偽って名乗り出て対抗する（作戦）` }, tag);
+        ? { mode: 'discussion', counter: true, topic: `${NAME[ck.who]}が${ROLES[ck.role]}を名乗り、GMがほかに名乗る人はいないか確かめた。本物の${ROLES[ck.role]}はあなた。名乗り出て反論し、これまでの結果を伝える` }
+        : { mode: 'discussion', fake: ck.role, topic: `${NAME[ck.who]}が${ROLES[ck.role]}を名乗り、GMがほかに名乗る人はいないか確かめた。あなたも${ROLES[ck.role]}だと偽って名乗り出る（作戦）` }, tag);
     }
     if (!s.claims.some(c => c.role === ck.role && c.who !== ck.who)) this.push([{ type: 'gm', text: S.noCounterLine(ck.role) }], tag);
     s.claims.filter(c => c.role === ck.role).forEach(c => { c.checked = true; delete c.inCheck; });
