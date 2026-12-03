@@ -9,6 +9,18 @@ import { FACES, faceFromGesture } from './portraits.js';
 const SAVE = 'jinro.save.v1';
 const SUFFIX = ['さん', '君', 'くん', '様', 'ちゃん'];
 
+// 台詞がプレイヤーに問いかけているか：名前を含む文か、その次の文が問いかけの形
+export function asksHuman(text) {
+  const name = NAME[HUMAN];
+  if (!text || !text.includes(name)) return false;
+  const parts = text.split(/(?<=[。！？!?])/);
+  const ask = t => /[？?]|ですか|ますか|でしょうか|ませんか|聞かせて|教えて|答えて|どう(思|見|考)/.test(t || '');
+  // 次の文がほかの人あての問いかけなら、プレイヤーへの問いかけではない
+  const other = t => Object.entries(NAME).some(([id, n]) => id !== HUMAN && n
+    && new RegExp(`^\\s*${n}(さん|君|くん|ちゃん)?(、|は(どう|いかが))`).test(t || ''));
+  return parts.some((t, i) => t.includes(name) && (ask(t) || (ask(parts[i + 1]) && !other(parts[i + 1]))));
+}
+
 export class Game {
   constructor(ai, { onUpdate, storage = globalThis.localStorage, rng } = {}) {
     this.ai = ai;
@@ -324,7 +336,8 @@ export class Game {
         }
         // 人間が名指しされたら巡を止めて、返事を待つ
         const last = s.log[s.log.length - 1];
-        if (this.humanAlive() && last && last.type === 'speech' && last.who !== HUMAN && last.text.includes(NAME[HUMAN])) { s.named = true; break; }
+        // プレイヤーに問いかけたときだけ巡を止めて返事を待つ（名前を出してお礼や同意を言っただけなら止めない）
+        if (this.humanAlive() && last && last.type === 'speech' && last.who !== HUMAN && asksHuman(last.text)) { s.named = true; break; }
       }
       // 巡の全員が話せなかったときだけ、名前を出さずに沈黙を伝える（議論を進めても何も起きない戸惑いを防ぐ）
       if (!spokeAny && !s.await) this.push([{ type: 'narration', text: 'しばらく沈黙が続いた。' }], tag);
@@ -467,9 +480,10 @@ export class Game {
     const rebFor = {};
     (s.rebuttals || []).filter(r => r.day === s.day).slice(-2).forEach(r => r.to
       .filter(x => !r.answered.includes(x) && al2.includes(x) && x !== HUMAN && al2.includes(r.who))
-      .forEach(x => { if (!rebFor[x] && Object.keys(rebFor).length < 2) rebFor[x] = r; }));
+      .forEach(x => { if (!rebFor[x] && (spoken[x] || 0) < 4 && Object.keys(rebFor).length < 2) rebFor[x] = r; }));
     // 疑いが集まった本人に、まず弁明の番を回す（巡ごとに1人）
-    const def = s.phase === 'day' ? this.needsDefense()[0] : null;
+    // 弁明の番は、その日すでに4回以上話した人には回さない（同じ人ばかりになるのを防ぐ）
+    const def = s.phase === 'day' ? this.needsDefense().find(d => (spoken[d.id] || 0) < 4) || null : null;
     if (def) delete rebFor[def.id];
     const rebIds = Object.keys(rebFor);
     if (rebIds.length) {
@@ -477,6 +491,13 @@ export class Game {
       picked = [...head, ...rebIds.filter(x => !head.includes(x)), ...picked.filter(x => !head.includes(x) && !rebIds.includes(x))].slice(0, Math.max(n, head.length + rebIds.length));
     }
     if (def) picked = [def.id, ...picked.filter(x => x !== def.id)].slice(0, Math.max(n, 1));
+    // まだ今日一度も話していない人がいれば、2巡目からは必ず1人は早めに入れる（役職者や疑われた人だけで回らないように）
+    const silent = al.filter(id => !(spoken[id] > 0) && !picked.slice(0, 2).includes(id));
+    if (s.talks >= 2 && silent.length) {
+      const q = silent[this.rng(silent.length)];
+      const at = def || rebIds.length ? 1 : 0;
+      picked = [...picked.slice(0, at).filter(x => x !== q), q, ...picked.slice(at).filter(x => x !== q)].slice(0, Math.max(n, at + 1));
+    }
     const defTopic = d => `あなたへの疑いが集まっている（${d.acc.slice(-3).map(a => `${a.who === HUMAN ? NAME[HUMAN] + 'さん' : NAME[a.who]}「${a.text.slice(0, 50)}」`).join('、')}）。疑いの中身に具体的に答える：事実（名乗り出・結果・投票・発言）で反論できる点は反論し、認める点は認め、根拠が弱い疑いなら、どこが弱いかを示す。開き直りや挑発、相手を見下す言い方はしない`;
     const rebTopic = (id, r) => {
       const imp = ((s.impressions || {})[id] || {})[r.who];

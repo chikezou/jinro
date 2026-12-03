@@ -230,6 +230,18 @@ await test('自動の名乗り：名乗りに反対する台詞には付け足�
   assert.ok(/僕/.test(f.speech) && !/私/.test(f.speech), f.speech);
 });
 
+await test('プレイヤーへの問いかけだけで巡を止める（お礼や同意では止めない）', async () => {
+  const { asksHuman } = await import('../js/game.js');
+  const { setHumanName, NAME } = await import('../js/data.js');
+  const was = NAME.you;
+  setHumanName('ちけ');
+  assert.ok(asksHuman('ちけさん、あなたはどう思いますか？'));
+  assert.ok(asksHuman('ちけさんに聞きたい。なぜユイさんを疑ったのですか。'));
+  assert.ok(!asksHuman('ちけさん、柔軟に受け止めてくださり感謝します。黒田さんはどうですか？'));
+  assert.ok(!asksHuman('ちけさんの提案には賛成です。'));
+  setHumanName(was);
+});
+
 await test('投票：不正・欠けた票・自分への票は棄権', () => {
   const s = E.newGame(1);
   const r = E.tally(s, [
