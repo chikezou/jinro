@@ -305,9 +305,38 @@ export function canClaim(s, who, role) {
 }
 
 export function recordClaim(s, who, claim) {
-  const entry = { day: s.day, who, role: claim.role, results: (claim.results || []).slice(0, 10) };
+  const entry = { day: s.day, round: s.rounds || 0, who, role: claim.role, results: (claim.results || []).slice(0, 10) };
   s.claims.push(entry);
   return entry;
+}
+
+// 「確定」：公開情報だけで本物とみなしてよい占い師・霊媒師。
+// 本物のAIは偽者が名乗ると次の巡で必ず対抗し、偽者も本物が名乗ると次の巡で対抗するので、
+// 名乗りが1人のまま次の巡が始まり、名乗りより前にいなくなった人もおらず、確かな食い違いもなければ確定とする。
+export function confirmedClaims(s) {
+  const out = {};
+  for (const role of ['seer', 'medium']) {
+    const cs = s.claims.filter(c => c.role === role);
+    const who = [...new Set(cs.map(c => c.who))];
+    if (who.length !== 1) continue;
+    const id = who[0];
+    const first = cs.reduce((a, c) => ((c.round ?? 0) < (a.round ?? 0) ? c : a), cs[0]);
+    // 名乗りの後に、最後まで回った巡が1つ以上あること（対抗する人がいれば、その巡のうちに出てくる）
+    const full = (s.fullRounds || []).find(r => r > (first.round ?? 0));
+    if (!full) continue;
+    // その巡より前にいなくなった人がいれば、その人が本物だった可能性が残る
+    const nextDay = (s.roundDays && s.roundDays[full]) ?? first.day;
+    const goneBefore = idsOf(s).some(x => {
+      if (x === id) return false;
+      const st = s.status[x];
+      return st.state === 'killed' ? st.day <= nextDay : st.state === 'exiled' ? st.day < nextDay : false;
+    });
+    if (goneBefore) continue;
+    // 確かな食い違い：「人狼だった」と言った相手が夜に襲われた（人狼は仲間を襲えない）
+    if (role === 'seer' && cs.some(c => (c.results || []).some(r => r.wolf && s.status[r.target] && s.status[r.target].state === 'killed'))) continue;
+    out[role] = id;
+  }
+  return out;
 }
 
 // 名乗り出を「人×役職」ごとにまとめる。結果は相手ごとに最新のものを1つだけ（報告のたびに増えた重複を除く）

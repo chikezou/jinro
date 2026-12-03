@@ -284,6 +284,7 @@ export class Game {
       this.header(`${s.day}日目・朝`);
       this.push(S.morningLines(s.day, r.killed, first), `${s.day}日目・朝`);
       if (s.winner === 'none') this.push([S.marginLine(E.marginCases(s))], `${s.day}日目・朝`);
+      if (s.winner === 'none') this.syncConfirmed(`${s.day}日目・朝`);
       const pr = this.privateMorning();
       if (pr) this.push([pr], `${s.day}日目・朝`);
       if (s.winner !== 'none') this.header('事件終了');
@@ -298,6 +299,8 @@ export class Game {
       const s = this.s;
       if (s.phase !== 'day') return;
       s.talks++;
+      s.rounds = (s.rounds || 0) + 1;
+      (s.roundDays = s.roundDays || {})[s.rounds] = s.day;
       const tag = `${s.day}日目・議論`;
       if (s.talks === 1) this.header(tag);
       const plan = await this.plan();
@@ -305,10 +308,13 @@ export class Game {
       for (const sp of plan) {
         if (s.status[sp.id]?.state !== 'alive' || sp.id === HUMAN) continue;
         await this.speak(sp.id, { topic: sp.topic, mode: 'discussion', counter: sp.counter, report: sp.report, fake: sp.fake, rebuttalOf: sp.rebuttalOf }, tag);
+        this.syncConfirmed(tag, false);
         // 人間が名指しされたら巡を止めて、返事を待つ
         const last = s.log[s.log.length - 1];
         if (this.humanAlive() && last && last.type === 'speech' && last.who !== HUMAN && last.text.includes(NAME[HUMAN])) { s.named = true; break; }
       }
+      // 最後まで回った巡を記録（対抗する人がいれば、その巡のうちに出てきている）
+      if (!s.named) { (s.fullRounds = s.fullRounds || []).push(s.rounds); this.syncConfirmed(tag); }
       if (this.shouldNudge()) this.push([S.voteNudge(s.talks + s.day)], tag);
     });
   }
@@ -963,12 +969,29 @@ export class Game {
     }
     s.named = false;
     this.push(entries, tag);
+    this.syncConfirmed(tag, false);
     if (s.phase === 'day' && t) this.trackRebuttal(HUMAN, t, true);
     if (s.phase === 'day' && t) {
       const isProp = proposalKind(t) === 'proposal' && !(s.pending && s.pending.day === s.day && humanStance(t) !== null);
       this.trackProposal(HUMAN, isProp ? { proposal: t.replace(/\s+/g, ' ').slice(0, 50) } : { agree: humanStance(t) }, t, tag);
     }
     return true;
+  }
+
+  // 「確定」の印の付け外しを、GMの一言として記録する（AIにも会話として伝わる）
+  // allowOn=false のときは外すだけ（巡の途中では付けない：対抗する人がまだ話していないことがある）
+  syncConfirmed(tag, allowOn = true) {
+    const s = this.s;
+    const now = E.confirmedClaims(s);
+    if (!allowOn) for (const r of ['seer', 'medium']) if (now[r] && (s.confirmed || {})[r] !== now[r]) delete now[r];
+    const prev = s.confirmed || {};
+    const lines = [];
+    for (const role of ['seer', 'medium']) {
+      if (prev[role] && prev[role] !== now[role]) lines.push(S.confirmLine(role, prev[role], false));
+      if (now[role] && prev[role] !== now[role]) lines.push(S.confirmLine(role, now[role], true));
+    }
+    s.confirmed = now;
+    if (lines.length) this.push(lines, tag || `${s.day}日目・議論`);
   }
 
   // 人間が追放されたときの最後の言葉

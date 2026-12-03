@@ -6,7 +6,7 @@
 //  - 舞台裏（事件後）：すべて。舞台裏（プレイヤー退場後）：配役と済んだ夜だけ
 
 import { PLAYERS, EXTRAS, NAME, ROLES, RULES, RULE_POINTS, TERMS, THEORY, WOLF_THEORY, byId, publicProfile, addressOf } from './data.js';
-import { idsOf, alive, mergedClaims, diceDay, grayOf, marginCases } from './engine.js';
+import { idsOf, alive, mergedClaims, diceDay, grayOf, marginCases, confirmedClaims } from './engine.js';
 import { marginText } from './script.js';
 import { HUMAN } from './data.js';
 
@@ -53,6 +53,7 @@ export function publicFacts(s) {
     const claimDay = Math.min(...s.claims.filter(c => c.role === r && set.has(c.who)).map(c => c.day));
     const goneBefore = x => { const st = s.status[x]; return st.state === 'killed' ? st.day <= claimDay : st.state === 'exiled' ? st.day < claimDay : false; };
     const gone = idsOf(s).filter(x => s.status[x].state !== 'alive' && goneBefore(x) && !s.claims.some(c => c.who === x && c.role !== 'villager'));
+    if (who.length === 1 && confirmedClaims(s)[r] === who[0]) return `- ${roleName(r)}を名乗っているのは${tag(who[0])}だけ【確定】。同じ役職を名乗る人が出ないまま次の巡が過ぎ、名乗りより前にいなくなった人もいないので、公開された情報から本物とみなしてよい（GMも確定の印を付けた）。人間側は「確定と言えるか」の議論はせず、その結果を推理の土台にする。`;
     return who.length === 1
       ? `- ${roleName(r)}を名乗っているのは${tag(who[0])}だけ（同じ役職を名乗った人はいない）${gone.length ? `。ただし、本物がすでに追放されたり襲われたりして名乗れないだけ、という可能性は残る（${gone.map(x => NAME[x]).join('・')}は何も名乗らずにいなくなった。いなくなった人の役職は明かされない）。本物の可能性は高めだが、確定ではない` : ''}`
       : `- ${roleName(r)}を名乗ったのは${who.map(tag).join('と')}の${who.length}人（本物は1人だけ。${al.length < who.length ? '一部はもういない' : 'どちらかは偽者'}）`;

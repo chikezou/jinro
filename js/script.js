@@ -80,6 +80,14 @@ export function marginText({ alive, cases }) {
 }
 export function marginLine(m) { return g(marginText(m)); }
 
+// 「確定」の印を付ける／外すときのGMの一言
+export function confirmLine(role, who, on) {
+  const r = ROLES[role];
+  return on
+    ? { type: 'gm', confirm: { role, who, on: true }, text: `${NAME[who]}様の${r}の名乗りに、対抗はございませんでした。ほかに名乗りうる方が先にいなくなったわけでもございません。${NAME[who]}様を、本物の${r}とみなしてよろしいかと存じます。お名前の下に「確定」の印をお付けいたします。` }
+    : { type: 'gm', confirm: { role, who, on: false }, text: `${r}を名乗る方が、ほかにも現れました。${NAME[who]}様の「確定」の印は、外させていただきます。` };
+}
+
 export function voteCall(day) {
   if (day === 1) return [g('では、投票に移りましょう。皆様、同時にお一人の名前をお書きください。本日に限り、「サイコロ」と書いても構いません。')];
   return [g('では、投票に移りましょう。皆様、同時にお一人の名前をお書きください。')];

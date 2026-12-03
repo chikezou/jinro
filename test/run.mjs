@@ -61,6 +61,24 @@ await test('名乗りが1人：名乗りの後に黙っていなくなった人�
   assert.ok(publicFacts(s).includes('確定ではない'), '名乗りより前に襲われた人は数える');
 });
 
+await test('確定：名乗りが1人のまま最後まで回った巡があり、その前にいなくなった人がいなければ確定', () => {
+  const s = E.newGame(6); s.day = 1; s.rounds = 1; s.roundDays = { 1: 1 };
+  const [a, b, c] = E.idsOf(s);
+  E.recordClaim(s, a, { role: 'seer', results: [] });
+  assert.equal(E.confirmedClaims(s).seer, undefined, '同じ巡ではまだ');
+  s.rounds = 2; s.roundDays[2] = 1;
+  assert.equal(E.confirmedClaims(s).seer, undefined, '次の巡が最後まで回るまではまだ');
+  s.fullRounds = [1, 2];
+  assert.equal(E.confirmedClaims(s).seer, a);
+  E.recordClaim(s, b, { role: 'seer', results: [] });
+  assert.equal(E.confirmedClaims(s).seer, undefined, '対抗が出たら外れる');
+  // 名乗りの日に、次の巡より前に追放された人がいれば確定しない
+  const t = E.newGame(6); t.day = 1; t.rounds = 3; t.roundDays = { 3: 1, 4: 2 }; t.fullRounds = [3, 4];
+  E.recordClaim(t, a, { role: 'seer', results: [] }); t.rounds = 4;
+  t.status[c] = { state: 'exiled', day: 1 };
+  assert.equal(E.confirmedClaims(t).seer, undefined);
+});
+
 await test('投票：不正・欠けた票・自分への票は棄権', () => {
   const s = E.newGame(1);
   const r = E.tally(s, [
