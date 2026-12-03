@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ルール｜洋館人狼事件</title>
+<meta name="description" content="洋館人狼事件のルール。勝ち負け、6つの役職、1日の流れ、投票とサイコロ、探偵の得点、誤解しやすいところ。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<nav class="nav" aria-label="サイト内の案内">
+  <div class="wrap">
+    <a class="home" href="./">洋館人狼事件</a>
+    <a class="link" href="start.html">はじめかた</a>
+    <a class="link" href="rules.html" aria-current="page">ルール</a>
+    <a class="link" href="faq.html">よくある質問</a>
+    <a class="btn primary" href="../">遊ぶ</a>
+  </div>
+</nav>
+
+<main>
+  <div class="wrap">
+    <header class="page-head">
+      <h1>ルール</h1>
+      <p>館に招かれた10人のうち、9人が配役を受けます。その中に、人の姿をした人狼が2人。昼は話し合って1人を館から追い出し、夜は人狼が1人を襲います。人狼の経験がなくても、ゲームの中でGMに聞きながら遊べます。</p>
+      <ul class="toc">
+        <li><a href="#win">勝ち負け</a></li>
+        <li><a href="#roles">役職</a></li>
+        <li><a href="#flow">1日の流れ</a></li>
+        <li><a href="#vote">投票</a></li>
+        <li><a href="#claim">名乗り出</a></li>
+        <li><a href="#modes">参加と探偵</a></li>
+        <li><a href="#tricky">誤解しやすいところ</a></li>
+      </ul>
+    </header>
+
+    <section class="band doc" id="win">
+      <h2>勝ち負け</h2>
+      <dl class="terms">
+        <dt>人間側の勝ち</dt><dd>人狼を2人とも館から追い出す。</dd>
+        <dt>人狼側の勝ち</dt><dd>生き残っている人狼の数が、人狼以外の数に並ぶ（狂人も「人狼以外」に数えます）。</dd>
+        <dt>引き分け</dt><dd>3日続けて、追放も襲撃による死者も出ない。</dd>
+      </dl>
+      <p class="mut">狂人は人間ですが、人狼側の勝ちを願っています。人狼側が勝てば、狂人も勝ちです。</p>
+    </section>
+
+    <section class="band doc" id="roles">
+      <h2>役職</h2>
+      <p>9人に、次の役職が1つずつ配られます。自分の役職は自分にしか分かりません。</p>
+      <ul class="roles">
+        <li><h3>村人<span class="side v">人間側・3人</span></h3><p>能力はありません。話し合いと投票で人狼を探します。</p></li>
+        <li><h3>占い師<span class="side v">人間側・1人</span></h3><p>毎夜1人を占い、その人が人狼かどうかが分かります。分かるのは「人狼かどうか」だけで、役職の名前までは分かりません。初夜から占えます。</p></li>
+        <li><h3>霊媒師<span class="side v">人間側・1人</span></h3><p>その日に投票で追放された人が、人狼だったかどうかが夜のうちに分かります。襲われて死んだ人のことは分かりません。</p></li>
+        <li><h3>狩人<span class="side v">人間側・1人</span></h3><p>2日目の夜から毎夜1人を守ります。守った相手が人狼に狙われていれば、その夜は誰も死にません。自分は守れません。</p></li>
+        <li><h3>人狼<span class="side w">人狼側・2人</span></h3><p>2人はお互いが仲間だと知っています。2日目の夜から毎夜、仲間以外の1人を必ず襲います。占われると「人狼」と出ます。</p></li>
+        <li><h3>狂人<span class="side w">人狼側・1人</span></h3><p>人狼の勝ちを願う人間です。夜の能力はなく、占われると「人狼ではない」と出ます。人狼が誰かは知らず、人狼も狂人が誰かを知りません。</p></li>
+      </ul>
+    </section>
+
+    <section class="band doc" id="flow">
+      <h2>1日の流れ</h2>
+      <ol class="steps">
+        <li><h3>プロローグ</h3><p>招かれた10人が広間に集まり、GMからゲームの説明を受けます。その途中で1人が館を出ていき、門の近くで倒れているのが見つかります。残った9人でゲームが始まります。</p><p class="mut">役職はまだ配られていません。プロローグでの言動は、役職とは関係ありません。</p></li>
+        <li><h3>初夜</h3><p>役職が1人ずつに伝えられます。占い師は最初の1人を占います。人狼の襲撃は、この夜はありません。</p></li>
+        <li><h3>朝</h3><p>GMが夜の結果を伝えます。誰かが襲われていれば、その人は退場します。退場した人の役職は、ゲームが終わるまで明かされません。</p></li>
+        <li><h3>議論</h3><p>「議論を続ける」を押すごとに、生き残っている人たちが順に話します。十分に話したら「投票へ」で投票に移ります。</p></li>
+        <li><h3>投票</h3><p>全員が1人に投票し、いちばん多く票を集めた人が館から追放されます（<a href="#vote">投票</a>）。</p></li>
+        <li><h3>夜</h3><p>人狼が1人を襲い、占い師が1人を占い、狩人が1人を守ります。そして次の朝へ。勝ち負けが決まるまで、朝から夜を繰り返します。</p></li>
+      </ol>
+    </section>
+
+    <section class="band doc" id="vote">
+      <h2>投票</h2>
+      <p>投票の結果は、GMが誰が誰に入れたかを1票ずつ読み上げます。誰が誰に入れたかは、あとから推理の手がかりになります。</p>
+      <dl class="terms">
+        <dt>同数のとき</dt><dd>いちばん多い票が同数の人たちが1人ずつ弁明し、その人たちの中から決選投票をします。決選投票でも同数なら、その日は誰も追放されません。</dd>
+        <dt>1日目のサイコロ</dt><dd>1日目の投票だけ、投票先に「サイコロ」を選べます。まだ名乗り出ておらず、占いの結果にも出ていない人の中から3人以上を候補に選ぶと、GMがその中から1人をランダムに選んで投票します。誰を候補に入れたかは皆には伝わらず、「サイコロで誰に当たったか」だけが公開されます。決め手のない1日目に、話し合いが止まらないための仕組みです。</dd>
+        <dt>今日の決まり</dt><dd>「今日はこの人に投票しよう」などの提案に皆が賛成すると、その日の決まりになります。決まりを破った票は目立つので、疑われる手がかりになります。</dd>
+      </dl>
+    </section>
+
+    <section class="band doc" id="claim">
+      <h2>名乗り出</h2>
+      <p>議論の中で「私は占い師です」のように、自分の役職を名乗ることができます。名乗った役職は、参加者の顔の下に表示されます。</p>
+      <p>名乗り出は本当とは限りません。人狼や狂人が、占い師や霊媒師を偽って名乗り、嘘の結果を言うことがあります。同じ役職を2人が名乗ったら、少なくとも1人は偽者です。誰が本物かを見極めるのが、このゲームのいちばんの醍醐味です。</p>
+      <div class="tip"><b>あなたが名乗るとき</b>：参加者として遊んでいるときは、発言欄の「役職を名乗る…」から名乗れます。人狼や狂人になったら、偽って名乗ることもできます。</div>
+    </section>
+
+    <section class="band doc" id="modes">
+      <h2>参加と探偵</h2>
+      <dl class="terms">
+        <dt>参加者として遊ぶ</dt><dd>あなたも9人の1人として役職を受け、AIの8人と話し合い、投票します。追放されたり襲われたりしたら、舞台裏で先に退場した人たちと、全員の役職を見ながら残りを観戦できます。</dd>
+        <dt>探偵として観戦する</dt><dd>議論には加わらず、AIの9人のゲームを外から見て、人狼だと思う人を最大2人まで指名します。早く当てるほど得点が高く、外すとその分だけ減点です。</dd>
+      </dl>
+      <table class="models">
+        <thead><tr><th>指名した日</th><th>当たり</th><th>外れ</th></tr></thead>
+        <tbody>
+          <tr><td>1日目</td><td class="num">+1000</td><td class="num">−1000</td></tr>
+          <tr><td>2日目</td><td class="num">+800</td><td class="num">−800</td></tr>
+          <tr><td>3日目</td><td class="num">+600</td><td class="num">−600</td></tr>
+          <tr><td>4日目</td><td class="num">+400</td><td class="num">−400</td></tr>
+          <tr><td>5日目以降</td><td class="num">+200</td><td class="num">−200</td></tr>
+        </tbody>
+      </table>
+      <p class="mut">どちらの遊び方でも、ルールや公開された情報について、GMにこっそり質問できます。</p>
+    </section>
+
+    <section class="band doc" id="tricky">
+      <h2>誤解しやすいところ</h2>
+      <ul class="tricky">
+        <li>初夜は誰も襲われません。1日目の朝に死者がいないのはルールどおりで、狩人のおかげではありません。</li>
+        <li>2日目以降に誰も死ななかった朝は、狩人が人狼の狙った相手を守り切ったということです。人狼は襲撃を休めません。</li>
+        <li>人狼は仲間を襲えません。だから、襲われて死んだ人は人狼ではありません（狂人の可能性はあります）。</li>
+        <li>狂人は占われても「人狼ではない」と出ます。偽者を名乗っていたのが狂人なら、追放しても人狼は減りません。</li>
+        <li>人狼と狂人は、お互いが誰かを知りません。示し合わせて動くことはできません。</li>
+        <li>占い師に「人狼ではない」と言われた人は、その占い師が本物なら人間です。ただし狂人の可能性だけは残ります。</li>
+        <li>狩人が守り切っても、守られた人には伝わりません。</li>
+      </ul>
+      <p>勝つための考え方は、今後「攻略」のページにまとめる予定です。遊び始める手順は<a href="start.html">はじめかた</a>をご覧ください。</p>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>洋館人狼事件　制作：chikezou</span>
+    <span><a href="./">トップ</a>　<a href="start.html">はじめかた</a>　<a href="faq.html">よくある質問</a>　<a href="../">ゲームを開く</a></span>
+  </div>
+</footer>
+</body>
+</html>

@@ -142,3 +142,16 @@ details.qa .a p { margin: 0 0 10px; }
   .steps > li:not(:last-child)::after { left: 18px; top: 42px; }
   table.models { font-size: 14px; }
 }
+
+/* ルール */
+.terms { margin: 14px 0; }
+.terms dt { font-family: var(--serif); font-weight: 700; font-size: 18px; color: var(--paper); margin-top: 16px; }
+.terms dd { margin: 4px 0 0; }
+.roles { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 28px; }
+.roles li { padding: 14px 0 6px; border-top: 1px solid rgba(238,226,198,.12); }
+.roles h3 { font-family: var(--serif); font-size: 21px; color: var(--paper); margin: 0 0 4px; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.roles p { margin: 0 0 8px; }
+.side { font: 500 13px/1.6 var(--sans); padding: 1px 9px; border-radius: 999px; }
+.side.v { color: var(--paper); border: 1px solid rgba(238,226,198,.35); }
+.side.w { color: #f0c8c8; background: rgba(138,42,51,.45); border: 1px solid rgba(200,90,100,.5); }
+.tricky li { margin-bottom: 8px; }
