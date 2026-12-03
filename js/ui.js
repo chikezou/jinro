@@ -100,7 +100,12 @@ function renderStory() {
   }
   s.log.forEach((e, i) => {
     const n0 = frag.childNodes.length;
-    if (e.type === 'system') frag.appendChild(el('div', 'hd', e.text));
+    if (e.type === 'system') {
+      // 舞台裏から見た夜の様子（退場したあと、またはゲームが終わったあと）。朝の見出しの直前に差し込む
+      const mm = /^(\d+)日目・朝$/.exec(e.text);
+      if (mm) { const card = nightCard(s, Number(mm[1]) - 1); if (card) frag.appendChild(card); }
+      frag.appendChild(el('div', 'hd', e.text));
+    }
     else if (e.type === 'narration') frag.appendChild(el('p', 'nar', e.text));
     else if (e.type === 'speech' || e.type === 'gm') {
       // 吹き出し：左に顔、右に名前と台詞（プレイヤーは右寄せ）
@@ -303,6 +308,29 @@ function renderBoard() {
   if (settings.showSecrets) parts.push(secretSection(s));
   b.replaceChildren(...parts);
 }
+// 舞台裏から見た夜：人狼の襲撃と相談、狩人の守り、占い師の占い
+function nightCard(s, day) {
+  const bs = s.backstage || {};
+  const visible = (s.revealed || bs.joined != null) && !s.bsHide;
+  if (!visible || !s.secret) return null;
+  const n = (s.secret.nights || []).find(x => x.day === day);
+  if (!n) return null;
+  const roleOf = r => E.idsOf(s).filter(id => s.roles[id] === r);
+  const names = ids => ids.map(id => NAME[id]).join('・');
+  const lines = [];
+  if (n.attack) lines.push(`人狼（${names(roleOf('wolf'))}）は${NAME[n.attack]}を襲った。${n.killed ? `${NAME[n.attack]}は命を落とした。` : '狩人に守られて、失敗に終わった。'}`);
+  const chat = (s.secret.wolfChat || []).filter(c => c.day === day);
+  if (chat.length) lines.push('人狼の相談：' + chat.map(c => `${NAME[c.who]}「${c.text}」`).join(' '));
+  else if (n.talk) lines.push('人狼の相談：' + n.talk);
+  if (n.guard) lines.push(`狩人（${names(roleOf('guard'))}）は${NAME[n.guard]}を守った。`);
+  if (n.divine) { const w = s.roles[n.divine] === 'wolf'; lines.push(`占い師（${names(roleOf('seer'))}）は${NAME[n.divine]}を占った。結果は「${w ? '人狼' : '人狼ではない'}」。`); }
+  if (!lines.length) return null;
+  const box = el('div', 'nightcard');
+  box.appendChild(el('div', 'nh', `${day === 0 ? '初夜' : day + '日目の夜'}の様子（舞台裏のモニターから）`));
+  lines.forEach(t => box.appendChild(el('p', '', t)));
+  return box;
+}
+
 function exportButton(s) {
   const b = el('button', 'ghost small', '記録を書き出す');
   b.type = 'button';

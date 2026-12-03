@@ -182,3 +182,7 @@ img.av { object-fit: cover; object-position: center top; }
 
 .bstag.sum { background: #4a3e22; color: #f0d79a; }
 .msg.bs.sum .bub { border-style: solid; border-color: #7a6634; }
+
+.nightcard { margin: 10px 0 6px; padding: 10px 14px; border: 1px dashed #4a5a72; border-radius: 10px; background: #161c27; color: #b9c8dd; font-size: 14px; }
+.nightcard .nh { font-size: 12px; color: #8fa3bf; margin-bottom: 4px; letter-spacing: .03em; }
+.nightcard p { margin: 3px 0; line-height: 1.6; }
