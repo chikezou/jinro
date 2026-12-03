@@ -6,7 +6,8 @@
 //  - 舞台裏（事件後）：すべて。舞台裏（プレイヤー退場後）：配役と済んだ夜だけ
 
 import { PLAYERS, EXTRAS, NAME, ROLES, RULES, RULE_POINTS, TERMS, THEORY, WOLF_THEORY, byId, publicProfile, addressOf } from './data.js';
-import { idsOf, alive, mergedClaims, diceDay, grayOf } from './engine.js';
+import { idsOf, alive, mergedClaims, diceDay, grayOf, marginCases } from './engine.js';
+import { marginText } from './script.js';
 import { HUMAN } from './data.js';
 
 const roleName = r => ROLES[r] || r;
@@ -30,6 +31,7 @@ export function publicFacts(s) {
     const tag = st.state === 'alive' ? '生存' : st.state === 'exiled' ? `${st.day}日目に追放` : `${st.day}日目の朝に死亡`;
     return `${NAME[id]}(${id})=${tag}`;
   }).join('、'));
+  if (s.day >= 1 && s.winner === 'none') lines.push(`GMの今朝の数え（最悪の場合。狂人の票が本当に人狼に合うかは分からない）：${marginText(marginCases(s))}`);
   lines.push(`プロローグでGMの警告を振り切って館の外へ出た${NAME[s.leaver || 'hayakawa']}は、門の近くで死亡しているのが見つかった（配役の対象外）。`);
   if (s.claims.length) {
     lines.push('公開された名乗り出：');

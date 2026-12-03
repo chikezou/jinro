@@ -283,6 +283,7 @@ export class Game {
       delete s.pendingNight;
       this.header(`${s.day}日目・朝`);
       this.push(S.morningLines(s.day, r.killed, first), `${s.day}日目・朝`);
+      if (s.winner === 'none') this.push([S.marginLine(E.marginCases(s))], `${s.day}日目・朝`);
       const pr = this.privateMorning();
       if (pr) this.push([pr], `${s.day}日目・朝`);
       if (s.winner !== 'none') this.header('事件終了');

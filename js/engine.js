@@ -142,6 +142,28 @@ export function winnerOf(s) {
   return 'none';
 }
 
+// ---------- あと何回外せるか（最悪の場合） ----------
+// 狩人の守りがなく毎晩1人が死に、狂人も人狼に票を合わせるとしたとき、人狼でない人をあと何回追放しても、
+// まだ投票で人狼を追い出せる日が残るか。-1 は、すでに人狼側の票が人間側の票に並んでいる。
+export function worstMisses(n, w, m = 1) {
+  const outvoted = c => w + m >= c - w - m;
+  if (outvoted(n)) return -1;
+  let k = 0, cur = n;
+  for (;;) {
+    const next = cur - 2;
+    if (w >= cur - 1 - w || w >= next - w || outvoted(next)) return k;
+    k++; cur = next;
+  }
+}
+// GMが公開情報だけで言える場合分け：人狼2人（いつでもありうる）と、1人（誰かが追放された後）
+export function marginCases(s) {
+  const n = alive(s).length;
+  const exiled = idsOf(s).filter(id => s.status[id].state === 'exiled').length;
+  const cases = [{ wolves: 2, misses: worstMisses(n, 2) }];
+  if (exiled >= 1) cases.push({ wolves: 1, misses: worstMisses(n, 1) });
+  return { alive: n, cases };
+}
+
 // ---------- サイコロ（1日目の投票だけ） ----------
 // グレー（名乗り出ておらず、占い師を名乗る人の結果にも出ていない人）からランダムに1人へ投票する。
 // 候補は本人が3人以上に絞れる（誰を外したかは本人しか知らない）。

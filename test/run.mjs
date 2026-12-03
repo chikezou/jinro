@@ -39,6 +39,17 @@ await test('配役：初めて遊ぶ参加者は村人に固定され、配役�
   assert.ok(seen.size > 1, '固定しないときはランダム');
 });
 
+await test('あと何回外せるか：最悪の場合（狩人の守りなし・狂人も人狼側の票）', () => {
+  assert.deepEqual([9, 7, 5, 3].map(n => E.worstMisses(n, 2)), [1, 0, -1, -1]);
+  assert.deepEqual([9, 7, 5, 3].map(n => E.worstMisses(n, 1)), [2, 1, 0, -1]);
+  assert.equal(E.worstMisses(8, 2), 0);
+  const s = E.newGame(3); s.day = 1;
+  assert.deepEqual(E.marginCases(s), { alive: 9, cases: [{ wolves: 2, misses: 1 }] });
+  const ex = E.idsOf(s).find(id => s.roles[id] === 'villager');
+  s.status[ex] = { state: 'exiled', day: 1 };
+  assert.equal(E.marginCases(s).cases.length, 2);
+});
+
 await test('投票：不正・欠けた票・自分への票は棄権', () => {
   const s = E.newGame(1);
   const r = E.tally(s, [
