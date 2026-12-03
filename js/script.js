@@ -67,14 +67,16 @@ export function morningLines(day, killed, first) {
   ];
 }
 
-// 毎朝の「あと何回外せるか」（最悪の場合：狩人の守りなし、狂人も人狼に票を合わせる）
+// 毎朝の「あと何回外せるか」（用心のための数え：狩人の守りなし、狂人も人狼に票を合わせる）
+// 実際にはそこまで悪くならないことが多いので、脅かしすぎない言い方にする
 export function marginText({ alive, cases }) {
-  const say = k => (k < 0 ? '人狼と狂人の票が皆様の票に並び、投票で人狼を追い出しきれない恐れがございます' : k === 0 ? 'もう一度も外すことはできません' : `あと${k}回、外すことができます`);
+  const say = k => (k < 0 ? '人狼と狂人の票が、皆様の票に並ぶ恐れがございます' : k === 0 ? '今日の投票で、できれば人狼を当てたいところでございます' : `あと${k}回は外しても持ちこたえられます`);
   const [two, one] = cases;
   const body = one
     ? `人狼が二体とも残っていれば、${say(two.misses)}。一体だけなら、${say(one.misses)}。`
     : `${say(two.misses)}。`;
-  return `残りは${alive}名様でございます。狩人の守りがなく、狂人も人狼に票を合わせるという最悪の場合で数えますと、${body}`;
+  const ease = cases.some(c => c.misses <= 0) ? 'もっとも、狩人が守り切ったり、狂人の票がそろわなかったりすれば、もう少し余裕はございます。' : '';
+  return `残りは${alive}名様でございます。用心のため、いちばん悪い場合で数えますと、${body}${ease}`;
 }
 export function marginLine(m) { return g(marginText(m)); }
 
