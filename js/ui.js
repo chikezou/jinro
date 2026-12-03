@@ -298,7 +298,6 @@ function renderBoard() {
   const kinds = Object.entries(u.byKind).map(([k, n]) => `${KIND[k] || k} ${n}`).join('、');
   parts.push(sec('AIの呼び出し', [
     el('p', 'usage', `${u.calls}回（作り直し ${u.rejected || 0}）`),
-    ...(u.redo && u.redo.count ? [el('p', 'note', '書き直しの主な理由：' + Object.entries(u.redo.byReason).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${k}（${n}）`).join('、'))] : []),
     el('p', 'note usage', `入力 ${u.promptTokens.toLocaleString()}（うちキャッシュ ${(u.cachedTokens || 0).toLocaleString()}）／出力 ${u.completionTokens.toLocaleString()}（うち考えた分 ${(u.reasoningTokens || 0).toLocaleString()}）トークン`),
     el('p', 'usage', u.cost ? `費用 $${u.cost.toFixed(3)}（1回平均 $${(u.cost / Math.max(1, u.calls)).toFixed(4)}）` : ''),
     el('p', 'note', kinds || ''),
@@ -434,6 +433,9 @@ function secretSection(s) {
   d.appendChild(el('p', 'note', '配役：' + s.ids.map(id => `${NAME[id]}=${ROLES[s.roles[id]]}`).join('、')));
   d.appendChild(el('p', 'note', 'メモ：'));
   d.appendChild(ul(s.ids.filter(id => id !== HUMAN).map(id => li(`${NAME[id]}：${s.memos[id] || '—'}`, null))));
+  // 書き直しの理由は誰の発言かのヒントになるので、開発者向けの欄にだけ出す（記録ファイルには残る）
+  const rd = s.usage.redo;
+  if (rd && rd.count) d.appendChild(el('p', 'note', '書き直しの主な理由：' + Object.entries(rd.byReason).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${k}（${n}）`).join('、')));
   if (s.usage.droppedWhy && s.usage.droppedWhy.length) {
     d.appendChild(el('p', 'note', '採用できなかった理由（直近）：'));
     d.appendChild(ul(s.usage.droppedWhy.slice(-5).reverse().map(x => li(`${x.day}日目 ${NAME[x.who]}：${x.why}`, null))));
