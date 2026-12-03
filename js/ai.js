@@ -215,8 +215,19 @@ export class AI {
         : r.status === 402 ? '。残高が足りません。無料モデル（:free）を選ぶか、クレジットを追加してください' : '';
       throw new Error(`AIの呼び出しに失敗しました（${r.status}）${err.message ? '：' + err.message : ''}${hint}`);
     }
-    const j = await r.json();
-    const text = j.choices?.[0]?.message?.content || '';
+    let j = await r.json();
+    let text = j.choices?.[0]?.message?.content || '';
+    // 考える量が多いモデルが、考えるだけで返事の長さの上限を使い切ることがある（本文が空か途中で切れる）。
+    // そのときは、考える量を少なめにし、上限を広げて1回だけ頼み直す（考えた分の費用は記録に残す）
+    const cut = j.choices?.[0]?.finish_reason === 'length' && !parseJSON(text);
+    if (cut) {
+      this.onCall && this.onCall({ kind, messages, text, model: j.model || body.model || '', usage: j.usage || {}, ms: Date.now() - t0, attempt, cut: true });
+      body.max_tokens = Math.round(body.max_tokens * 1.6);
+      if (ep.url.includes('openrouter.ai')) body.reasoning = { effort: 'low' };
+      const r2 = await this.post(ep, body);
+      if (r2.ok) { j = await r2.json(); text = j.choices?.[0]?.message?.content || ''; }
+      this.cutRetries = (this.cutRetries || 0) + 1;
+    }
     this.onCall && this.onCall({ kind, messages, text, model: j.model || body.model || '', usage: j.usage || { prompt_tokens: estTokens(messages), completion_tokens: estTokens(text) }, ms: Date.now() - t0, attempt });
     return text;
   }

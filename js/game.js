@@ -46,6 +46,7 @@ export class Game {
     u.completionTokens += c.usage?.completion_tokens || 0;
     u.cost += c.usage?.cost || 0;
     if (c.attempt) u.retries++;
+    if (c.cut) u.cutRetries = (u.cutRetries || 0) + 1; // 考えすぎて返事が切れ、頼み直した回数
     u.perDay = u.perDay || {};
     u.perDay[this.s.day] = (u.perDay[this.s.day] || 0) + 1;
     // 呼び出しの種類ごとの内訳（書き出し用）

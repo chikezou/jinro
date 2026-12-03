@@ -199,6 +199,20 @@ await test('採用できない発言：3回目に短い一言を頼み直す。�
   assert.ok(!g2.s.log.some(e => e.who === w && /人狼です/.test(e.text || '')));
 });
 
+await test('考えすぎて返事が切れたら、考える量を少なめにして1回だけ頼み直す', async () => {
+  const ai = new AI({ provider: 'custom', customUrl: 'https://example.test/v1/chat/completions', customKey: 'x', model: 'm' });
+  const bodies = [];
+  ai.post = async (ep, body) => {
+    bodies.push(JSON.parse(JSON.stringify(body)));
+    const cut = bodies.length === 1;
+    return { ok: true, status: 200, json: async () => ({ choices: [{ finish_reason: cut ? 'length' : 'stop', message: { content: cut ? '' : '{"speech":"こんばんは"}' } }], usage: { prompt_tokens: 10, completion_tokens: 3000 } }) };
+  };
+  const obj = await ai.json('speech', [{ role: 'user', content: 'x' }]);
+  assert.equal(obj.speech, 'こんばんは');
+  assert.equal(bodies.length, 2);
+  assert.ok(bodies[1].max_tokens > bodies[0].max_tokens);
+});
+
 await test('投票：不正・欠けた票・自分への票は棄権', () => {
   const s = E.newGame(1);
   const r = E.tally(s, [
