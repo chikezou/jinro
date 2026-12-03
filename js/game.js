@@ -307,12 +307,13 @@ export class Game {
       if (s.talks === 1) this.header(tag);
       const plan = await this.plan();
       s.named = false;
+      let spokeAny = false;
       for (const sp of plan) {
         if (s.status[sp.id]?.state !== 'alive' || sp.id === HUMAN) continue;
         // 対抗確認で、もう名乗り終えた人は飛ばす
         if ((sp.counter || sp.fake) && s.claims.some(c => c.who === sp.id && c.role === (sp.fake || s.roles[sp.id]))) continue;
         const before = s.claims.length;
-        await this.speak(sp.id, { topic: sp.topic, mode: 'discussion', counter: sp.counter, report: sp.report, fake: sp.fake, rebuttalOf: sp.rebuttalOf }, tag);
+        if (await this.speak(sp.id, { topic: sp.topic, mode: 'discussion', counter: sp.counter, report: sp.report, fake: sp.fake, rebuttalOf: sp.rebuttalOf }, tag)) spokeAny = true;
         this.syncConfirmed(tag, false);
         // 占い師・霊媒師の最初の名乗りがあったら、GMが対抗を確認する
         const role = this.newClaimRole(before);
@@ -324,6 +325,8 @@ export class Game {
         const last = s.log[s.log.length - 1];
         if (this.humanAlive() && last && last.type === 'speech' && last.who !== HUMAN && last.text.includes(NAME[HUMAN])) { s.named = true; break; }
       }
+      // 巡の全員が話せなかったときだけ、名前を出さずに沈黙を伝える（議論を進めても何も起きない戸惑いを防ぐ）
+      if (!spokeAny && !s.await) this.push([{ type: 'narration', text: 'しばらく沈黙が続いた。' }], tag);
       // 最後まで回った巡を記録（対抗する人がいれば、その巡のうちに出てきている）
       if (!s.named) { (s.fullRounds = s.fullRounds || []).push(s.rounds); this.syncConfirmed(tag); }
       if (this.shouldNudge()) this.push([S.voteNudge(s.talks + s.day)], tag);
@@ -527,7 +530,20 @@ export class Game {
       msgs = [...base, { role: 'assistant', content: JSON.stringify(obj) }, { role: 'user', content: '次の点を直して、JSON を作り直してください：\n- ' + v.problems.join('\n- ') }];
     }
     const outcome = v.ok ? (redone ? 'fixedByRedo' : 'ok') : null;
-    if (!v.ok) v = this.autoFix(id, obj, v);
+    if (!v.ok) {
+      const fixed = this.autoFix(id, obj, v);
+      if (fixed.speech) v = fixed;
+      else {
+        // 自動の手直しでも採用できないときだけ、引っかかった点を外して、短い一言をもう1回だけ頼む
+        const needClaim = opt.counter || opt.fake;
+        const why = (v.problems || []).slice(0, 3).join('\n- ');
+        const msgs3 = [...base, { role: 'user', content: `前の案は次の理由で使えませんでした：\n- ${why || '応答が読めなかった'}\nこれらに触れず、今の話題に短く一言（1〜2文）で答える JSON を作り直してください。${needClaim ? '' : 'claim は null でよい。'}` }];
+        const obj3 = await this.ai.json('speech', msgs3, this.dummyMeta(id, { ...opt, attempt: 2 }));
+        const v3 = this.checkSpeech(id, obj3, opt);
+        s.usage.retry3 = (s.usage.retry3 || 0) + 1;
+        if (v3.ok) { obj = obj3; v = v3; } else { const f3 = this.autoFix(id, obj3, v3); v = f3.speech ? f3 : fixed; if (f3.speech) obj = obj3; }
+      }
+    }
     if (redone || outcome === null) {
       const r = this.redoStats();
       const k = outcome || (v.speech ? 'autoFixed' : 'dropped');
@@ -539,7 +555,7 @@ export class Game {
       d[id] = (d[id] || 0) + 1;
       s.usage.droppedWhy = (s.usage.droppedWhy || []).concat([{ who: id, day: s.day, why: (v.problems || [])[0] || '応答が読めなかった' }]).slice(-20);
       // 物語には出さない（「口をつぐんだ」は、役職がらみの言い損じが多く、正体のヒントになってしまう）。記録の数字にだけ残す
-      return;
+      return false;
     }
     if (obj && typeof obj.memo === 'string') s.memos[id] = obj.memo.slice(0, 400);
     this.updateImpressions(id, obj);
@@ -560,6 +576,7 @@ export class Game {
       s.gmAskedRound = `${s.day}-${s.talks}`;
       await this.gmPublic(id, q, tag);
     }
+    return true;
   }
 
   // ---------- 書き直しの記録（どのチェックで書き直しになったかを、記録の書き出しで分析するため） ----------

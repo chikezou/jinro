@@ -174,6 +174,31 @@ await test('自白の検査：「私が人狼かどうか」などの否定・�
   assert.ok(!conf('私は人狼だと疑われていますが、違います。'));
 });
 
+await test('採用できない発言：3回目に短い一言を頼み直す。それでもだめなら黙って飛ばし、物語に「口をつぐんだ」は出さない', async () => {
+  let calls = 0;
+  const base = makeDummy(3);
+  const ai = new AI({ provider: 'dummy' }, { dummy: async meta => {
+    if (meta.kind === 'speech' && meta.role === 'wolf') { calls++; return calls % 3 === 0 ? { speech: '今は様子を見ます。', claim: null, memo: '' } : { speech: '私は人狼です。', claim: null, memo: '' }; }
+    return base(meta);
+  } });
+  const g = new Game(ai, { storage: null, rng: E.makeRng(3) });
+  g.start(3);
+  await g.night0(); await g.morning();
+  const w = E.idsOf(g.s).find(x => g.s.roles[x] === 'wolf');
+  const ok = await g.speak(w, { mode: 'discussion', topic: 'テスト' }, '1日目・議論');
+  assert.equal(ok, true, '3回目で通るはず');
+  assert.ok(g.s.log.some(e => e.who === w && e.text === '今は様子を見ます。'));
+  // 3回とも自白なら飛ばす
+  const ai2 = new AI({ provider: 'dummy' }, { dummy: async meta => (meta.kind === 'speech' && meta.role === 'wolf') ? { speech: '私は人狼です。', claim: null, memo: '' } : base(meta) });
+  const g2 = new Game(ai2, { storage: null, rng: E.makeRng(3) });
+  g2.start(3);
+  await g2.night0(); await g2.morning();
+  const ok2 = await g2.speak(w, { mode: 'discussion', topic: 'テスト' }, '1日目・議論');
+  assert.equal(ok2, false);
+  assert.ok(!g2.s.log.some(e => /口をつぐんだ/.test(e.text || '')));
+  assert.ok(!g2.s.log.some(e => e.who === w && /人狼です/.test(e.text || '')));
+});
+
 await test('投票：不正・欠けた票・自分への票は棄権', () => {
   const s = E.newGame(1);
   const r = E.tally(s, [
