@@ -265,7 +265,12 @@ export class AI {
   post(ep, body) {
     const h = { 'Content-Type': 'application/json' };
     if (ep.key) h.Authorization = 'Bearer ' + ep.key;
-    if (ep.url.includes('openrouter.ai')) { h['HTTP-Referer'] = location.origin + location.pathname; h['X-Title'] = 'Yokan Jinro Jiken'; }
+    if (ep.url.includes('openrouter.ai')) {
+      // OpenRouter のランキング用。ブラウザはヘッダーに日本語を入れられないので、表示名はローマ字
+      h['HTTP-Referer'] = location.origin + location.pathname;
+      h['X-OpenRouter-Title'] = 'Yokan Jinro Jiken';
+      h['X-OpenRouter-Categories'] = 'game,roleplay';
+    }
     return fetch(ep.url, { method: 'POST', headers: h, body: JSON.stringify(body) });
   }
 }
