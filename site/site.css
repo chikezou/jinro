@@ -184,3 +184,6 @@ details.qa .a p { margin: 0 0 10px; }
 .page-head p + p { margin-top: 10px; }
 .doc h3 { font-family: var(--serif); font-size: 19px; color: var(--paper); margin: 22px 0 6px; }
 .doc ul li b { color: var(--paper); }
+.need.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.need .who { color: var(--gold); font-size: 14px; margin: -2px 0 10px; }
+@media (max-width: 900px) { .need.three { grid-template-columns: minmax(0, 1fr); } }
