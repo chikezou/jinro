@@ -108,7 +108,7 @@ function renderStory() {
       const m = el('div', 'msg' + (who === 'gm' ? ' gm' : '') + (who === HUMAN ? ' me' : ''));
       const avb = el('div', 'avbox');
       avb.appendChild(avImg(who, e.face || 'normal'));
-      (claimedAt[i] || []).forEach(({ r, ok }) => avb.appendChild(el('span', 'corole r-' + r + (ok ? ' ok' : ''), ROLES[r] + (ok ? '・確定' : ''))));
+      (claimedAt[i] || []).forEach(({ r, ok }) => avb.appendChild(el('span', 'corole r-' + r + (ok ? ' ok' : ''), ROLES[r] + (ok ? '・単独' : ''))));
       m.appendChild(avb);
       const b = el('div', 'bub');
       const nm = el('div', 'nm', NAME[who] || who);
@@ -268,7 +268,7 @@ function renderBoard() {
   parts.push(sec('名乗り出', s.claims.length ? [ul(E.mergedClaims(s).map(c => {
     const res = c.results.map(r => (c.role === 'guard' ? `${NAME[r.target]}を守り切った` : `${NAME[r.target]}${r.wolf ? '＝人狼' : '＝人間'}`)).join('・');
     const ok = (s.confirmed || {})[c.role] === c.who;
-    return li(`${NAME[c.who]}：${ROLES[c.role]}${ok ? '（確定）' : ''}${res ? '　' + res : ''}`, `${c.day}日目〜`);
+    return li(`${NAME[c.who]}：${ROLES[c.role]}${ok ? '（単独）' : ''}${res ? '　' + res : ''}`, `${c.day}日目〜`);
   }))] : [el('p', 'note', 'まだありません')]));
 
   const rules = (s.rules || []).filter(r => r.day === s.day);
