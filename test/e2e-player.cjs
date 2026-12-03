@@ -74,7 +74,7 @@ const OUT = process.env.SHOTS || '/tmp/shots';
   await p.press('#ask-input', 'Enter');
   await idle();
   await p.screenshot({ path: OUT + '/p4-end.png' });
-  const res = await p.evaluate(() => ({ revealed: window.__game.s.revealed, mine: window.__game.s.log.filter(e => e.who === 'you').length, leaver: window.__game.s.leaver }));
+  const res = await p.evaluate(() => ({ revealed: window.__game.s.revealed, mine: window.__game.s.log.filter(e => e.who === 'you').length, leaver: window.__game.s.leaver, role: window.__game.s.roles.you, firstTimeAfter: JSON.parse(localStorage.getItem('jinro.settings.v1') || '{}').firstTime, explainLines: window.__game.s.log.filter(e => /種明かし/.test(e.text || '')).length }));
   console.log('サイコロ', dice, '結果', res, '投票', voted, '夜', nights, '名乗り', claimed, 'エラー', errs);
   await b.close();
 })();

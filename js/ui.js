@@ -41,6 +41,9 @@ ai.onWait = (sec, n, max, who) => { waitInfo = sec ? { sec, n, max, who, until: 
 setInterval(() => { if (waitInfo) renderStory(); }, 1000);
 let lastLogLen = -1;
 
+// 種明かしを聞いたら「初めて遊ぶ？」を自動で「いいえ」に（設定画面で「はい」に戻せる）
+game.onExplained = () => { if (settings.firstTime !== 'no') { settings.firstTime = 'no'; saveSettings(); } };
+
 function saveSettings() {
   try { LS && LS.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* */ }
   ai.settings = { ...DEFAULT_SETTINGS, ...settings };

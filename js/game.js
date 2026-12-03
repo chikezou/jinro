@@ -108,6 +108,7 @@ export class Game {
     const firstTime = this.firstTime !== false;
     s.backstage = { joined: s.day, joinIndex: s.log.length, explained: true };
     this.header('舞台裏');
+    if (firstTime && this.onExplained) this.onExplained();
     this.push(S.backstageIntro(s, { firstTime }).map(e => ({ type: 'backstage', who: e.type === 'gm' ? 'gm' : 'narr', text: e.text, face: e.face })), '舞台裏');
     this.bsEvent(`${NAME[HUMAN]}さん（本当は${ROLES[s.roles[HUMAN]]}）が退場して、舞台裏にやって来た。迎えてあげる`);
   }
@@ -1130,6 +1131,8 @@ export class Game {
       const bs = s.backstage || {};
       this.header('舞台裏');
       this.push(S.backstageIntro(s, { firstTime: this.firstTime !== false, ended: true, explained: !!bs.explained, already: !!bs.joined }), '舞台裏');
+      // 種明かしを一度聞いたら、次からは「初めて遊ぶ？」を「いいえ」にする（設定で戻せる）
+      if (this.firstTime !== false && !bs.explained && this.onExplained) this.onExplained();
       s.backstage = { ...bs, explained: true, ended: true };
       s.revealed = true;
     });
