@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>洋館人狼事件</title>
 <meta name="description" content="山奥の洋館に集められた10人。あなた以外の8人はAI。一人ずつ別々に考えるAIたちと遊ぶ、ブラウザの人狼ゲーム。">
+<meta property="og:title" content="洋館人狼事件 〜閉ざされた館の真相〜">
+<meta property="og:description" content="山奥の洋館に集められた10人。あなた以外の8人はAI。一人ずつ別々に考えるAIたちと遊ぶ、ブラウザの人狼ゲーム。">
+<meta property="og:image" content="https://chikezou.github.io/jinro/assets/site/banner-1200.webp">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
@@ -12,7 +17,7 @@
 /*
 VOICE: 老紳士GMからの招待状。丁寧で、少し不穏。
 IDEA: 封蝋つきの招待状が、夜の洋館の前に置かれている。遊ぶボタンは「招待に応じる」。
-PICTURE: 月夜の洋館のシルエット（窓に灯り）と、その上の招待状。
+PICTURE: 作者のキービジュアル（月夜の洋館と招かれた人々）と、その下に差し込まれた招待状。
 COLOUR and TYPE: 葡萄酒色の夜・燭台の金・羊皮紙・封蝋の深紅／しっぽり明朝B1＋Zen角ゴシック。
 LAYOUT: 看板（洋館＋招待状）→招かれた人々→このゲームについて→遊ぶのに必要なもの→お知らせ。
 */
@@ -30,22 +35,21 @@ a:focus-visible, .btn:focus-visible, .cast button:focus-visible { outline: 2px s
 .wrap { max-width: 1080px; margin: 0 auto; padding: 0 max(5vw, 18px); }
 
 /* 看板：夜の洋館と招待状 */
-.hero { position: relative; background: radial-gradient(120% 90% at 70% 0%, #4a1d24 0%, var(--night) 45%, var(--ink) 100%); padding: 56px 0 0; overflow: hidden; }
-.hero .scene { position: absolute; inset: auto 0 0 0; height: clamp(230px, 35vw, 440px); pointer-events: none; }
-.hero .scene svg { width: 100%; height: 100%; display: block; }
+.hero { position: relative; background: linear-gradient(180deg, #0d0a14 0%, var(--night) 55%, var(--ink) 100%); overflow: hidden; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.banner { display: block; width: 100%; height: clamp(220px, 33.35vw, 760px); object-fit: cover; object-position: center 40%; -webkit-mask-image: linear-gradient(180deg, #000 90%, transparent); mask-image: linear-gradient(180deg, #000 90%, transparent); }
 .card {
-  position: relative; z-index: 1; width: min(560px, 92vw); margin: 0 auto; padding: 40px 44px 36px;
+  position: relative; z-index: 1; width: min(560px, 92vw); margin: clamp(4px, 1vw, 16px) auto 0; padding: 40px 44px 36px;
   background: linear-gradient(160deg, #f4ead2, var(--paper) 55%, #e2d3b0);
   color: var(--paper-ink); border-radius: 3px; box-shadow: 0 30px 60px rgba(0,0,0,.55), 0 0 0 1px rgba(90,60,30,.25) inset, 0 0 0 7px rgba(255,255,255,.18) inset;
   transform: rotate(-1.2deg); animation: settle 900ms cubic-bezier(.2,.8,.2,1) both;
 }
 @keyframes settle { from { opacity: 0; transform: translateY(26px) rotate(-4deg); } to { opacity: 1; transform: rotate(-1.2deg); } }
 .card .to { font-family: var(--serif); font-size: 15px; margin: 0 0 18px; color: #6a5440; }
-.card h1 { font-family: var(--serif); font-weight: 800; font-size: clamp(36px, 6.4vw, 54px); line-height: 1.05; letter-spacing: .06em; margin: 0 0 20px; color: #2a1a12; text-wrap: balance; }
 .card p.letter { font-family: var(--serif); font-size: 16.5px; line-height: 2.05; margin: 0 0 16px; }
 .card .sign { font-family: var(--serif); text-align: right; margin: 6px 64px 0 0; color: #5a4532; }
 .seal { position: absolute; right: -22px; bottom: -24px; width: 86px; height: 86px; }
-.accept { position: relative; z-index: 1; display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin: 38px auto 0; padding-bottom: clamp(220px, 33vw, 420px); }
+.accept { position: relative; z-index: 1; display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin: 38px auto 0; padding-bottom: 64px; }
 .btn { display: inline-block; text-decoration: none; font: 700 16px/1 var(--sans); padding: 16px 26px; border-radius: 6px; min-height: 48px; }
 .btn.primary { background: var(--gold); color: #24130f; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
 .btn.primary:hover { background: #d9b874; }
@@ -109,44 +113,12 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: s
 <body>
 
 <header class="hero">
-  <div class="scene" aria-hidden="true">
-    <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMax slice">
-      <defs>
-        <radialGradient id="moon" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#f6ecd0"/><stop offset=".6" stop-color="#e9d9ae"/><stop offset="1" stop-color="#e9d9ae" stop-opacity="0"/></radialGradient>
-        <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f0c10"/><stop offset="1" stop-color="#120708"/></linearGradient>
-        <radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffcf7a" stop-opacity=".9"/><stop offset="1" stop-color="#ffcf7a" stop-opacity="0"/></radialGradient>
-      </defs>
-      <circle cx="980" cy="70" r="70" fill="url(#moon)" opacity=".75"/>
-      <circle cx="980" cy="70" r="34" fill="#f3e6c2" opacity=".9"/>
-      <!-- 遠くの森 -->
-      <path d="M0 300 L40 260 L70 290 L110 240 L150 285 L190 250 L230 290 L270 255 L300 300 L0 300Z M900 300 L940 250 L980 285 L1020 245 L1060 280 L1100 240 L1140 280 L1200 255 L1200 300Z" fill="#2a1015" opacity=".8"/>
-      <!-- 洋館 -->
-      <g fill="#160709">
-        <rect x="380" y="190" width="440" height="140"/>
-        <polygon points="370,192 600,110 830,192"/>
-        <rect x="350" y="150" width="70" height="180"/><polygon points="342,152 385,95 428,152"/>
-        <rect x="780" y="150" width="70" height="180"/><polygon points="772,152 815,95 858,152"/>
-        <rect x="560" y="70" width="80" height="80"/><polygon points="552,72 600,20 648,72"/>
-        <rect x="470" y="96" width="14" height="40"/><rect x="720" y="100" width="14" height="40"/>
-      </g>
-      <!-- 灯りのともる窓 -->
-      <g>
-        <rect x="575" y="92" width="18" height="30" fill="#e8b65e"/><rect x="607" y="92" width="18" height="30" fill="#3a1a14"/>
-        <rect x="430" y="220" width="22" height="34" fill="#e8b65e"/><rect x="480" y="220" width="22" height="34" fill="#3a1a14"/>
-        <rect x="698" y="220" width="22" height="34" fill="#3a1a14"/><rect x="748" y="220" width="22" height="34" fill="#e8b65e"/>
-        <rect x="372" y="190" width="24" height="34" fill="#3a1a14"/><rect x="804" y="190" width="24" height="34" fill="#e8b65e"/>
-        <rect x="575" y="250" width="50" height="80" rx="25" fill="#e8b65e"/>
-        <circle cx="600" cy="285" r="70" fill="url(#glow)" opacity=".5"/>
-      </g>
-      <path d="M0 330 Q300 300 600 330 T1200 325 L1200 420 L0 420Z" fill="url(#hill)"/>
-      <path d="M560 420 L585 330 L615 330 L640 420Z" fill="#2a1216" opacity=".7"/>
-    </svg>
-  </div>
+  <h1 class="sr">洋館人狼事件 〜閉ざされた館の真相〜</h1>
+  <img class="banner" src="../assets/site/banner-1200.webp" srcset="../assets/site/banner-800.webp 800w, ../assets/site/banner-1200.webp 1200w, ../assets/site/banner-2000.webp 2000w" sizes="100vw" width="2000" height="667" alt="洋館人狼事件 〜閉ざされた館の真相〜。月夜の洋館と、招かれた人々。">
 
   <div class="wrap">
-    <article class="card" aria-labelledby="title">
+    <article class="card" aria-label="GMからの招待状">
       <p class="to">あなた様へ</p>
-      <h1 id="title">洋館人狼事件</h1>
       <p class="letter">今宵、山奥の洋館にて、ささやかな遊戯を催します。お集まりいただくのは十名。皆様の中には、人の姿をした人狼が二体、紛れております。話し合い、疑い、投票で一人ずつ館を去っていただく。どうか、最後まで正しく見抜かれますよう。</p>
       <p class="sign">遊戯の主催者　GM</p>
       <svg class="seal" viewBox="0 0 100 100" aria-hidden="true">
