@@ -57,7 +57,7 @@ const OUT = process.env.SHOTS || '/tmp/shots';
       await click(act === 'meeting' ? '相談を終える' : '決める');
       continue;
     }
-    if (a[0] === 'human_last_words') { await p.fill('#ask-input', 'あとは頼んだよ。'); await p.press('#ask-input', 'Enter'); await idle(); continue; }
+    if (a[0] === 'human_last_words') { await p.fill('#ask-input', 'あとは頼んだよ。'); await p.press('#ask-input', 'Enter'); await p.waitForTimeout(300); const still = await p.evaluate(() => window.__game.s.await && window.__game.s.await.kind); if (still !== 'last_words') errs.push('最後の言葉が Enter で送られた'); await p.click('#ask button[type=submit]'); await idle(); continue; }
     if (a.includes('talk')) {
       if (s.can && !spoke) {
         await p.fill('#ask-input', 'ユウトさん、さっきの発言の根拠を教えてください。');

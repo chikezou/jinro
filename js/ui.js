@@ -440,7 +440,7 @@ function renderControls() {
     if (a === 'human_vote') return kids.push(...humanVote(s));
     if (a === 'human_night') return kids.push(...humanNight(s));
     if (a === 'human_last_words') {
-      kids.push(el('span', 'note', 'あなたは追放されることになりました。最後の言葉を入力欄に書いて送るか、'));
+      kids.push(el('span', 'note', 'あなたは追放されることになりました。最後の言葉を入力欄に書いて「送る」ボタンで送るか（Enter は改行になります）、'));
       button('何も言わずに去る', () => game.lastWords(''), 'ghost');
       return;
     }
@@ -786,6 +786,8 @@ window.__E = E;
   const fit = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, window.innerHeight * 0.4) + 'px'; };
   ta.addEventListener('input', fit);
   ta.addEventListener('keydown', e => {
+    // 最後の言葉は取り消しがきかないので、Enter では送らない（改行になる。「送る」ボタンで送る）
+    if (game.s && game.s.await && game.s.await.kind === 'last_words') return;
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); $('ask').requestSubmit(); }
   });
   $('ask').addEventListener('submit', () => setTimeout(fit, 0));
