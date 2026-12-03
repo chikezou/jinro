@@ -24,7 +24,7 @@
     <a class="link" href="characters.html">人物紹介</a>
     <a class="link" href="guide.html">攻略</a>
     <a class="link" href="faq.html">よくある質問</a>
-    <a class="btn primary" href="../">遊ぶ</a>
+    <a class="btn primary" href="./#play">遊ぶ</a>
   </div>
 </nav>
 
@@ -45,9 +45,17 @@
     </article>
   </div>
 
-  <div class="accept wrap">
-    <a class="btn primary" href="../">招待に応じる（遊ぶ）</a>
+  <div class="accept wrap" id="play">
+    <button type="button" class="btn primary" id="accept" aria-expanded="false" aria-controls="choose">招待に応じる（遊ぶ）</button>
     <a class="btn ghost" href="#about">どんなゲームか見る</a>
+    <div class="choose" id="choose" hidden>
+      <p class="ch-q">どちらで遊びますか？</p>
+      <div class="ch-opts">
+        <a class="ch" href="https://claude.ai/artifact/GC5kQBKm2Kor8HchLvWg8g" rel="noopener"><b>Claude版</b><span>Claude の有料プランをお持ちの方。登録や追加の支払いなしで遊べます。</span></a>
+        <a class="ch" href="../"><b>Web版</b><span>OpenRouter で好きなAIを選んで遊びます（費用は使った分だけ）。無料のダミーで流れだけ見ることもできます。</span></a>
+      </div>
+      <p class="note">迷ったら<a href="#need">遊ぶのに必要なもの</a>をご覧ください。</p>
+    </div>
     <p class="note">日本語のみ対応しています（Japanese only）。ブラウザだけで遊べます。参加者として加わるか、探偵として観戦するかは、ゲームの最初の画面で選べます。</p>
   </div>
 </header>
@@ -136,6 +144,13 @@
 </footer>
 
 <script>
+{
+  const btn = document.getElementById('accept'), box = document.getElementById('choose');
+  const open = () => { box.hidden = false; btn.setAttribute('aria-expanded', 'true'); box.querySelector('.ch').focus(); };
+  btn.addEventListener('click', () => { if (box.hidden) open(); else { box.hidden = true; btn.setAttribute('aria-expanded', 'false'); } });
+  if (location.hash === '#play') open();
+  window.addEventListener('hashchange', () => { if (location.hash === '#play') open(); });
+}
 {
   const CAST = [
     ['kuroda', '黒田', '税理士', '冷静に、要点を整理して話す。'],

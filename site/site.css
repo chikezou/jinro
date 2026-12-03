@@ -187,3 +187,15 @@ details.qa .a p { margin: 0 0 10px; }
 .need.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .need .who { color: var(--gold); font-size: 14px; margin: -2px 0 10px; }
 @media (max-width: 900px) { .need.three { grid-template-columns: minmax(0, 1fr); } }
+
+/* 招待に応じる：Claude版とWeb版を選ぶ */
+.accept button.btn { cursor: pointer; border: 0; }
+.choose { flex-basis: 100%; max-width: 640px; margin: 8px auto 0; text-align: left; }
+.choose .ch-q { font-family: var(--serif); font-weight: 700; font-size: 18px; color: var(--paper); margin: 0 0 10px; text-align: center; }
+.ch-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ch { display: block; text-decoration: none; padding: 16px 18px; border-radius: 8px; border: 1px solid rgba(201,164,92,.55); background: rgba(26,13,16,.6); color: var(--text); }
+.ch:hover, .ch:focus-visible { border-color: var(--gold); background: rgba(201,164,92,.12); outline: none; }
+.ch b { display: block; font-family: var(--serif); font-size: 20px; color: var(--gold); margin-bottom: 4px; }
+.ch span { font-size: 14px; line-height: 1.6; color: var(--mut); }
+.choose .note { text-align: center; margin-top: 10px; }
+@media (max-width: 600px) { .ch-opts { grid-template-columns: 1fr; } }
