@@ -396,7 +396,7 @@ export class Game {
       if (someone || !firstDue) continue;
       const item = { id: f, fake: role, topic: someone
         ? `${ROLES[role]}を名乗った人がいる。あなたも${ROLES[role]}だと名乗り出て対抗する（作戦どおり）`
-        : `本物より先に、自分から${ROLES[role]}だと名乗り出る（作戦どおり）` };
+        : `本物より先に、自分から${ROLES[role]}だと名乗り出る（作戦どおり）${role === 'seer' ? '。占い師は初夜から占っているので、初夜の偽の結果も伝える' : ''}` };
       if (!someone) earlyFakes.push(item); else counters.push(item);
     }
     const reports = [...new Set([...reporters, ...this.pendingReports()])].filter(id => id !== HUMAN && !counters.some(c => c.id === id))
@@ -784,6 +784,11 @@ export class Game {
     if (opt.fake && !(claim && claim.role === opt.fake) && !s.claims.some(c => c.who === id && c.role === opt.fake)) {
       problems.push(`作戦どおり、あなたも${ROLES[opt.fake]}だと名乗り出て対抗してください（偽り）。claim に role: "${opt.fake}" と、偽の結果を書いてください`);
     }
+    // 偽って占い師を名乗るとき、初夜の結果も作る（本物は初夜に必ず1人占っている）
+    if (claim && claim.role === 'seer' && ['wolf', 'madman'].includes(role) && s.day >= 1
+      && !s.claims.some(c => c.who === id && c.role === 'seer') && !(claim.results || []).length) {
+      problems.push('占い師は初夜にも1人を占っています。1日目に名乗るなら、初夜に誰を占って人狼だったかどうかの結果（偽りでよい）を claim.results に書き、台詞でも伝えてください。「まだ占っていない」と言うと偽者だと分かってしまいます');
+    }
     if (opt.counter && !claim && !claimedBefore) problems.push(P.rivalsOf(s, id, role).length
       ? `偽者が${ROLES[role]}を名乗っています。本物のあなたが黙っていると、偽者の言い分が通ってしまいます。claim を書いて名乗り出て、結果を伝えてください`
       : `偽者が出る前に、本物の${ROLES[role]}として名乗り出る時です。黙っていると結果が生かされず、議論も進みません。claim を書いて名乗り出て、結果を伝えてください`);
@@ -862,6 +867,18 @@ export class Game {
       } else target = E.idsOf(s).find(x => s.status[x].state === 'exiled' && s.status[x].day === s.day - 1) || '';
       const res = target ? `${role === 'seer' ? '占った' : '昨日追放された'}${addressOf(id, target)}は、人狼ではありませんでした。` : '';
       return { speech: (speech + ` ……待ってください。私も${ROLES[role]}です。` + res).trim(), gesture: v.gesture, face: 'surprised', claim: { role, results: target ? [{ target, wolf: false }] : [] } };
+    }
+    // 偽って占い師を名乗ったのに初夜の結果がない：コードが無難な偽の結果（人狼ではなかった）を付け足す
+    if (v.problems.some(p => p.includes('占い師は初夜にも1人を占っています')) && obj && obj.claim) {
+      const s = this.s;
+      const others = s.claims.filter(c => c.who !== id && c.role === 'seer').map(c => c.who);
+      const c = E.alive(s).filter(x => x !== id && !others.includes(x));
+      const target = c.length ? c[this.rng(c.length)] : '';
+      if (target) {
+        const add = `初夜に${addressOf(id, target)}を占いましたが、人狼ではありませんでした。`;
+        const clean = speech.replace(/[^。]*(まだ|夜(が|を)?(来て|迎えて)いない)[^。]*占[^。]*。/g, '');
+        return { speech: (clean + ' ' + add).trim(), gesture: v.gesture, face: v.face, claim: { role: 'seer', results: [{ target, wolf: false }] } };
+      }
     }
     const missing = v.problems.some(p => p.includes('まだ言っていない結果') || p.includes('偽者が'));
     if (missing) {
@@ -1030,11 +1047,12 @@ export class Game {
     if (!ck) return;
     tag = tag || ck.tag;
     const list = E.decideCounters(s, ck.role, this.rng);
+    ck.fakers = list.filter(c => c.fake).map(c => c.id);
     for (const c of list) {
       if (s.status[c.id]?.state !== 'alive') continue;
       await this.speak(c.id, c.real
         ? { mode: 'discussion', counter: true, topic: `${NAME[ck.who]}が${ROLES[ck.role]}を名乗り、GMがほかに名乗る人はいないか確かめた。本物の${ROLES[ck.role]}はあなた。名乗り出て反論し、これまでの結果を伝える` }
-        : { mode: 'discussion', fake: ck.role, topic: `${NAME[ck.who]}が${ROLES[ck.role]}を名乗り、GMがほかに名乗る人はいないか確かめた。あなたも${ROLES[ck.role]}だと偽って名乗り出る（作戦）` }, tag);
+        : { mode: 'discussion', fake: ck.role, topic: `${NAME[ck.who]}が${ROLES[ck.role]}を名乗り、GMがほかに名乗る人はいないか確かめた。あなたも${ROLES[ck.role]}だと偽って名乗り出る（作戦）。${ck.role === 'seer' ? '占い師は初夜から占っているので、これまでの夜の数だけ偽の結果を作って伝える' : '霊媒師は追放があった翌朝から結果が出る'}` }, tag);
     }
     if (!s.claims.some(c => c.role === ck.role && c.who !== ck.who)) this.push([{ type: 'gm', text: S.noCounterLine(ck.role) }], tag);
     s.claims.filter(c => c.role === ck.role).forEach(c => { c.checked = true; delete c.inCheck; });

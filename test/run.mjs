@@ -136,6 +136,31 @@ await test('占い師が3人名乗ったら、本物の霊媒師（AI）はく�
   assert.ok(n >= 5);
 });
 
+await test('偽って占い師を名乗るときは初夜の結果も出す（「まだ占っていない」は作り直し、だめならコードが付け足す）', async () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    const base = makeDummy(seed);
+    const lazy = async meta => (meta.kind === 'speech' && ['wolf', 'madman'].includes(meta.role) && meta.fake)
+      ? { gesture: '', speech: '私も占い師です。まだ夜を迎えていないので、占ってはいません。', claim: { role: 'seer', results: [] }, memo: '' }
+      : base(meta);
+    const ai = new AI({ provider: 'dummy' }, { dummy: lazy });
+    const g = new Game(ai, { storage: null, rng: E.makeRng(seed) });
+    g.start(seed);
+    const s = g.s;
+    await g.night0(); await g.morning();
+    const mad = E.idsOf(s).find(x => s.roles[x] === 'madman');
+    const seer = E.idsOf(s).find(x => s.roles[x] === 'seer');
+    s.secret.plan.seerFaker = mad; // 対抗確認で必ず名乗る
+    E.recordClaim(s, seer, { role: 'seer', results: s.knowledge[seer].seer.map(k => ({ target: k.target, wolf: k.wolf })) });
+    s.check = { role: 'seer', who: seer, tag: '1日目・議論' };
+    await g.resolveCheck('1日目・議論');
+    const c = s.claims.find(x => x.who === mad && x.role === 'seer');
+    assert.ok(c, `seed ${seed}: 狂人が名乗っていない`);
+    assert.ok(c.results.length >= 1, `seed ${seed}: 初夜の結果がない`);
+    const line = s.log.filter(e => e.type === 'speech' && e.who === mad).pop();
+    assert.ok(!/まだ夜を迎えていない/.test(line.text), line.text);
+  }
+});
+
 await test('投票：不正・欠けた票・自分への票は棄権', () => {
   const s = E.newGame(1);
   const r = E.tally(s, [

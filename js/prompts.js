@@ -251,13 +251,15 @@ function fakeOrder(s, id) {
   const mad = s.roles[id] === 'madman';
   for (const role of ['seer', 'medium']) {
     const done = s.claims.some(c => c.who === id && c.role === role);
-    // 作戦の担当、または対抗確認で偽って名乗った人
-    if (plan[role === 'seer' ? 'seerFaker' : 'mediumFaker'] !== id && !done) continue;
+    // 作戦の担当、対抗確認で偽って名乗った人、または今まさに対抗確認で名乗るよう指示された人
+    const nowFake = !!(s.check && s.check.role === role && (s.check.fakers || []).includes(id));
+    if (plan[role === 'seer' ? 'seerFaker' : 'mediumFaker'] !== id && !done && !nowFake) continue;
     const name = roleName(role);
     if (done) { out.push(`【あなたの作戦】あなたは${name}を偽って名乗っている。本物だと言い張り、毎朝、前と矛盾しない偽の結果を報告する。`); continue; }
     const first = plan[role === 'seer' ? 'seerTiming' : 'mediumTiming'] === 'first';
-    out.push(first
-      ? `【あなたの作戦】本物より先に、自分から${name}だと名乗り出る（偽り。claim を書く）。${role === 'seer' ? '1日目の最初のうちに' : '最初の追放の翌朝に'}、堂々と名乗る。後から本物が名乗り出たら、そちらが偽者だと言い張る。`
+    if (nowFake) out.push(`【あなたの作戦】今、${name}を名乗った人がいて、GMがほかに名乗る人を確かめている。あなたも${name}だと偽って名乗り出る（claim を書く）。本物だと言い張る。${role === 'seer' ? '占い師は初夜から毎夜占っているので、これまでの夜の数だけ偽の結果を作って伝える（「まだ占っていない」はありえない）。' : '霊媒師は追放があった翌朝から結果が出る。'}`);
+    else out.push(first
+      ? `【あなたの作戦】本物より先に、自分から${name}だと名乗り出る（偽り。claim を書く）。${role === 'seer' ? '1日目の最初のうちに、初夜の偽の結果を添えて' : '最初の追放の翌朝に'}、堂々と名乗る。後から本物が名乗り出たら、そちらが偽者だと言い張る。`
       : `【あなたの作戦】本物の${name}が名乗り出たら、あなたも${name}だと名乗り出て対抗する（偽り。claim を書く）。誰かが名乗り出るまでは、${name}だとは言わない。`);
     if (role === 'seer') out.push(mad
       ? '偽の占い結果の出し方：あなたは人狼が誰か知らない。「人狼だった」と言った相手が本物の人狼だと、味方を追放させてしまうので慎重に。最初は「人狼ではなかった」を出すのが無難。本物の占い師が「人狼ではない」と言った人に「人狼だった」と言って食い違いを作るのも手。'
