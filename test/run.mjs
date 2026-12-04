@@ -1487,8 +1487,14 @@ await test('話す長さ：一人ずつの癖があり、一律の上限では�
   const P = await import('../js/prompts.js');
   PLAYERS.forEach(p => assert.ok(p.talk, p.id));
   const s = E.newGame(2); s.day = 1; s.phase = 'day';
-  const m = P.speechMessages(s, 'todo', { topic: 'x' })[0].content;
-  assert.ok(m.includes('話す長さの癖：短く言い切る') && m.includes('毎回同じ長さにしない') && !m.includes('1〜3文、120字まで'));
+  const msgs = P.speechMessages(s, 'todo', { topic: 'x' });
+  const all = msgs.map(x => x.content).join('\n');
+  assert.ok(all.includes('話す長さの癖：短く言い切る') && all.includes('今回の長さ：') && all.includes('字数稼ぎ') && !all.includes('160字まで。長さは'));
+  PLAYERS.forEach(p => assert.ok(Array.isArray(p.len) && p.len[0] < p.len[1], p.id));
+  // 人物ごとに目安が違い、弁明などでは長めを許す
+  const short = P.lengthHint(s, 'yui', 'x').match(/多くても(\d+)字/)[1], long = P.lengthHint(s, 'yuto', 'x').match(/多くても(\d+)字/)[1];
+  assert.ok(Number(short) < Number(long));
+  assert.ok(P.lengthHint(s, 'yui', 'あなたへの疑いが集まっている').includes('多くても160字'));
 });
 
 await test('占いの結果を意見として責めない：読み方・投票した相手の占い・1人だけの票・乗っかり', async () => {
