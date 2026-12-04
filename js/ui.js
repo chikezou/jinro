@@ -25,8 +25,12 @@ const ai = new AI(settings, { dummy: makeDummy(Date.now() % 100000) });
 const game = new Game(ai, { onUpdate: render, storage: LS });
 // Claude の中で開かれていたら、接続先「Claude」を出す（初めてなら既定にする）
 let inClaude = false;
+// Claude の中で開かれているのに、AI を呼ぶ機能が使えない（プランや許可の都合）ときの目印
+let claudeBlocked = false;
 claudeSample().then(sm => {
   inClaude = !!sm;
+  claudeBlocked = !sm && typeof window !== 'undefined' && !!window.claude && typeof window.claude.use === 'function';
+  if (claudeBlocked) render();
   // Claude の中では紹介ページが同じ場所にないので、公開サイトを別のタブで開く
   if (inClaude) { const t = $('btn-top'); t.href = 'https://chikezou.github.io/jinro/site/'; t.target = '_blank'; t.rel = 'noopener'; }
   if (inClaude && !savedSettings.provider) { settings.provider = 'claude'; saveSettings(); }
@@ -470,6 +474,7 @@ function renderControls() {
       return;
     }
     if (a === 'start') {
+      if (claudeBlocked && settings.provider !== 'claude') kids.push(el('p', 'note warn', 'この Claude の画面では、ゲームから Claude の AI を呼び出せませんでした。お使いのプランや設定によっては使えないことがあります。このまま遊ぶと、AI の代わりに決まった台詞の「ダミー」で動きます。Claude の有料プランでもう一度開くか、Web版（OpenRouter）でお楽しみください。'));
       button('探偵として観戦する', () => startGame('detective'), 'ghost');
       button('参加者として遊ぶ', () => startGame('player'));
       return;
