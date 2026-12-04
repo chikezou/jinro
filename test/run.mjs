@@ -1718,4 +1718,23 @@ await test('弁明の番：2人以上から疑われた本人に、次の巡で�
   assert.ok(RULE_POINTS.includes('プロローグの話題に触れたこと自体も、疑いの理由にはならない'));
 });
 
+await test('進め方の論点：巡ごとに1人へ、状況に合った進め方の論点が回る。同じ日に同じ種類は繰り返さない', async () => {
+  const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(5) });
+  const g = new Game(ai, { storage: null, rng: E.makeRng(5) });
+  g.start(5);
+  await g.night0(); await g.morning();
+  const s = g.s;
+  s.talks = 2;
+  const [a, b, x] = E.alive(s).filter(id => id !== 'player');
+  E.recordClaim(s, a, { role: 'seer', results: [{ target: x, wolf: true }] });
+  E.recordClaim(s, b, { role: 'seer', results: [{ target: x, wolf: false }] });
+  const p1 = g.codePlan(4, {}, false).filter(p => /提案する/.test(p.topic) && /人狼だった/.test(p.topic));
+  assert.equal(p1.length, 1, '人狼だと言われた人の扱い');
+  const p2 = g.codePlan(4, {}, false).map(p => p.topic);
+  assert.ok(p2.some(t => t.includes('占い師を名乗る人が2人いる')), p2.join('\n'));
+  assert.ok(!p2.some(t => /人狼だった」と言われた.*今日追放するかどうか/.test(t)), '同じ種類を繰り返した');
+  const { WOLF_THEORY } = await import('../js/data.js');
+  assert.ok(WOLF_THEORY.includes('進め方の提案を味方につける'));
+});
+
 console.log(`\n${passed} passed`);

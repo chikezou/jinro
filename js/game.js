@@ -504,6 +504,10 @@ export class Game {
       const was = imp ? `あなたは${NAME[r.who]}さんを「${P.LEVELS[imp.level + 2]}」と見ていた（根拠：${imp.why || '未記入'}）。` : `あなたは今日${NAME[r.who]}さんを疑う発言をした。`;
       return `${NAME[r.who]}さんが、疑いに反論した：「${r.text}」。${was}反論を検討して、次のどれかで答える：①納得した→はっきり認めて見立てを下げる／②納得できない→反論のどの部分が、どの事実（名乗り出・結果・投票・発言）と食い違うかを具体的に言う／③分からない部分がある→そこを具体的に質問する。根拠のない言い直しや、同じ疑いの繰り返しはしない。impressions に${NAME[r.who]}さんの見立てを入れ直す`;
     };
+    // 進め方の論点：巡ごとに1人（その日まだ出ていない種類から）。提案や皆への問いかけ・弁明の最中は入れない
+    const strat = !pend && !ask && !def && !narrowing && !(s.talks === 1 && s.day === 1) ? this.stratTopic() : null;
+    const stratAt = strat ? picked.findIndex((id, i) => !rebFor[id] && !(lastH && lastH.text.includes(NAME[id]) && i === 0) && !(i < replies) && !topics[i] && id !== lead) : -1;
+    if (stratAt >= 0) this.markStrat(strat.key);
     const needs = pend ? picked.filter(id => id !== pend.who && !pend.yes.includes(id) && !pend.no.includes(id) && !rebFor[id]).slice(0, 2) : [];
     return picked.map((id, i) => ({
       id,
@@ -515,9 +519,42 @@ export class Game {
         : (id === lead && narrowing) ? 'まとめ役として、ここまでの意見を整理し、今日の投票先の候補を2〜3人に絞って皆に示す（理由を添える。決めつけず、反対があれば聞く）'
         : needs.includes(id) ? pendTopic
         : (i < replies && lastSpeech.who !== id) ? replyTopic
+        : i === stratAt ? strat.topic
         : topics[i] || narrowing
-        || (afterReport ? '報告された結果を受けて、その先（誰を疑うか、どう動くか）を話す。結果そのものは繰り返さない' : '') || (named.has(id) ? '名指しされたことに答える。同じ指摘の繰り返しは避け、話を前に進める' : '直前までの発言に応じ、誰か一人への疑いか信頼を、具体的な根拠つきで述べる'),
+        || (afterReport ? '報告された結果を受けて、その先（誰を疑うか、どう動くか）を話す。結果そのものは繰り返さない' : '') || (named.has(id) ? '名指しされたことに答える。同じ指摘の繰り返しは避け、話を前に進める' : '直前までの発言に応じ、誰か一人への疑いか信頼を具体的な根拠つきで述べるか、今日の進め方を一つ提案する（どちらか、今の流れに合う方）'),
     }));
+  }
+
+  // 進め方の論点の候補（公開情報だけで選ぶ）。その日まだ使っていない種類から、優先順に1つ
+  stratTopics() {
+    const s = this.s;
+    const al = E.alive(s);
+    const claimers = role => [...new Set(s.claims.filter(c => c.role === role).map(c => c.who))].filter(x => al.includes(x));
+    const seers = claimers('seer');
+    const blacks = [...new Set(s.claims.filter(c => c.role === 'seer' && al.includes(c.who)).flatMap(c => (c.results || []).filter(r => r.wolf).map(r => r.target)))].filter(x => al.includes(x));
+    const noDeath = s.day >= 2 && !E.idsOf(s).some(id => s.status[id].state === 'killed' && s.status[id].day === s.day);
+    const m = E.marginCases(s).cases[0].misses;
+    const out = [];
+    if (blacks.length) out.push({ key: 'black', topic: `占い師を名乗る人に「人狼だった」と言われた${blacks.map(x => NAME[x]).join('・')}を、今日追放するかどうかを提案する（良い点と悪い点を比べる）` });
+    if (seers.length >= 3) out.push({ key: 'roller', topic: '占い師を名乗る人が3人いる。名乗った人を順に追放するか、別の進め方にするかを提案する（良い点と悪い点を比べる）' });
+    else if (seers.length === 2) out.push({ key: 'two', topic: '占い師を名乗る人が2人いる。今日はどちらかを追放するか、まだ何も分かっていない人から選ぶか、「人狼だった」と言われた人で確かめるか、進め方を提案する' });
+    if (m >= 0 && m <= 1 && s.day >= 2) out.push({ key: 'margin', topic: `GMの数え方では、あと${m}回しか外せない場合がある。それを踏まえて、今日の追放の方針を提案する（確かな手がかりのある人を優先するか、など）` });
+    if (seers.length === 1) out.push({ key: 'divine', topic: `今夜の占い先を皆で決めるか、占い師の${NAME[seers[0]]}さんに任せるかを提案する（決めるなら候補を挙げる。任せるなら理由を言う）` });
+    if (noDeath) out.push({ key: 'guard', topic: '昨夜は誰も死ななかった。狩人の守り先を皆の前で推し量らない方がいいか、この結果から何が言えるかを話す（狩人が誰かは当てにいかない）' });
+    if (s.day === 1 && !seers.length) out.push({ key: 'call', topic: '占い師にもう名乗り出てもらうか、まだ待つか、今日の投票をサイコロにするかなど、今日の進め方を提案する' });
+    if (!claimers('medium').length && s.day >= 2) out.push({ key: 'medium', topic: '霊媒師に名乗り出てもらうか、まだ隠れていてもらうかを提案する（良い点と悪い点を比べる）' });
+    out.push({ key: 'vote', topic: '票がばらけないように、投票先の決め方（早めに表明する、候補を絞る、など）を提案する' });
+    return out;
+  }
+  stratTopic() {
+    const s = this.s;
+    const used = (s.strat && s.strat.day === s.day) ? s.strat.keys : [];
+    return this.stratTopics().find(x => !used.includes(x.key)) || null;
+  }
+  markStrat(key) {
+    const s = this.s;
+    if (!s.strat || s.strat.day !== s.day) s.strat = { day: s.day, keys: [] };
+    s.strat.keys.push(key);
   }
 
   // 名乗り出ている本物の占い師・霊媒師で、まだ公表していない結果がある人
