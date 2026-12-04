@@ -854,6 +854,11 @@ export class Game {
     const echoed = echoedResults(s, id, speech);
     if (echoed.length) problems.push(`結果は皆もう聞いています。「${echoed[0]}」のように結果を繰り返さず、結果を受けてその先（誰を疑うか、どう動くか）を話してください`);
     if (misreadsMadman(speech)) problems.push('人狼と狂人は、お互いが誰か知りません。打ち合わせたり示し合わせたりはできません。そのルールに合うように直してください');
+    // 「自分は人間だから〇〇は嘘」の繰り返し：2回目からは、皆が確かめられる事実で話してもらう
+    const selfProof = /(私|僕|俺|あたし)(は|が)(人間|村人)(だ|です|なんだ|なの)?(から|ので|なので|なんだから|って)/;
+    if (selfProof.test(speech) && s.log.some(e => e.type === 'speech' && e.who === id && selfProof.test(e.text || ''))) {
+      problems.push('「自分は人間だから〇〇は嘘」はもう言いました。自分にしか分からない理屈なので、皆の根拠にはなりません。今度は、皆が確かめられる事実（名乗りの順番、結果どうしの食い違い、投票、発言の変化）で話してください');
+    }
     // 自白：「私は人狼です」など。「私が人狼かどうか」「私を人狼とする根拠」のような否定・仮定は自白ではない
     if (role === 'wolf' && /(私|俺|僕)(は|が)人狼(です|だ(?!と|って|という|から|ろう|なんて)|でした|なんです|なんだ)/.test(speech)) problems.push('人狼だと自白しないでください');
     problems.splice(0, problems.length, ...new Set(problems));

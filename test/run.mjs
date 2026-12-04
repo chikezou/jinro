@@ -242,6 +242,18 @@ await test('プレイヤーへの問いかけだけで巡を止める（お礼�
   setHumanName(was);
 });
 
+await test('「自分は人間だから」は1回まで。2回目は作り直しを頼む', () => {
+  const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(2) });
+  const g = new Game(ai, { storage: null, rng: E.makeRng(2) });
+  g.start(2);
+  const s = g.s; s.day = 1; s.phase = 'day';
+  const id = E.idsOf(s).find(x => x !== 'you');
+  const t = '私は人間だから、石田さんの結果は嘘です。';
+  assert.ok(!g.checkSpeech(id, { speech: t, claim: null }, { mode: 'discussion' }).problems.some(p => p.includes('自分は人間だから')));
+  s.log.push({ day: 1, type: 'speech', who: id, text: t });
+  assert.ok(g.checkSpeech(id, { speech: '僕は人間なので、あの結果は作り事です。', claim: null }, { mode: 'discussion' }).problems.some(p => p.includes('自分は人間だから')));
+});
+
 await test('投票：不正・欠けた票・自分への票は棄権', () => {
   const s = E.newGame(1);
   const r = E.tally(s, [
