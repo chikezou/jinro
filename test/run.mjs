@@ -254,6 +254,18 @@ await test('「自分は人間だから」は1回まで。2回目は作り直し
   assert.ok(g.checkSpeech(id, { speech: '僕は人間なので、あの結果は作り事です。', claim: null }, { mode: 'discussion' }).problems.some(p => p.includes('自分は人間だから')));
 });
 
+await test('「確定は言い過ぎ」のような言葉尻の指摘は作り直しを頼む', () => {
+  const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(2) });
+  const g = new Game(ai, { storage: null, rng: E.makeRng(2) });
+  g.start(2);
+  const s = g.s; s.day = 1; s.phase = 'day';
+  const id = E.idsOf(s).find(x => x !== 'you');
+  const bad = t => g.checkSpeech(id, { speech: t, claim: null }, { mode: 'discussion' }).problems.some(p => p.includes('言葉の選び方を正さない'));
+  assert.ok(bad('確定は言い過ぎだと思います。'));
+  assert.ok(bad('人間確定と言うのは早いでしょう。'));
+  assert.ok(!bad('石田さんの結果は、まだ本物とは決まっていません。'));
+});
+
 await test('投票：不正・欠けた票・自分への票は棄権', () => {
   const s = E.newGame(1);
   const r = E.tally(s, [
