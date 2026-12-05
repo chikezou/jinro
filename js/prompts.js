@@ -450,8 +450,8 @@ export function speechMessages(s, id, { topic = '', mode = 'discussion', candida
   const p = byId(id);
   const modeText = {
     discussion: `今は${s.day}日目の議論。進行役からの論点：「${topic || '直前の発言に応じる'}」。この論点に沿って、あなたの番の発言を1回だけする。${lengthHint(s, id, topic)}`,
-    defense: `今は${s.day}日目の決選投票の前。あなた（${p.name}）は${candidates.map(x => NAME[x]).join('と')}の同数で決選投票の候補になった。追放されないように1回だけ弁明する（大事な場面なので、長めに筋道立てて話してよい）。`,
-    last_words: `あなたは投票で洋館から追放されることになった。最後の言葉を1回だけ言う（嘘や告白も可。反論や抵抗はもうしない）。`,
+    defense: `今は${s.day}日目の決選投票の前。あなた（${p.name}）は${candidates.map(x => NAME[x]).join('と')}の同数で決選投票の候補になった。追放されないように1回だけ弁明する（大事な場面なので、長めに筋道立てて話してよい。ただし220字まで。要点を2〜3つに絞る）。`,
+    last_words: `あなたは投票で洋館から追放されることになった。最後の言葉を1回だけ言う（嘘や告白も可。反論や抵抗はもうしない。150字まで）。`,
   }[mode];
   const system = `${common(s)}
 ${CACHE_MARK}

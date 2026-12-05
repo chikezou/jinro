@@ -924,7 +924,12 @@ export class Game {
     // 自白：「私は人狼です」など。「私が人狼かどうか」「私を人狼とする根拠」のような否定・仮定は自白ではない
     if (role === 'wolf' && /(私|俺|僕)(は|が)人狼(です|だ(?!と|って|という|から|ろう|なんて)|でした|なんです|なんだ)/.test(speech)) problems.push('人狼だと自白しないでください');
     problems.splice(0, problems.length, ...new Set(problems));
-    if (speech.length > 260) speech = speech.slice(0, 260) + '…';
+    // 長すぎる台詞は、文の切れ目で切る（途中で切ると「…」で終わって読みにくい）
+    if (speech.length > 280) {
+      const head = speech.slice(0, 280);
+      const cut = Math.max(head.lastIndexOf('。'), head.lastIndexOf('！'), head.lastIndexOf('？'), head.lastIndexOf('」'));
+      speech = cut >= 120 ? head.slice(0, cut + 1) : head.slice(0, 260) + '…';
+    }
     const face = FACES.includes(obj.face) ? obj.face : faceFromGesture(gesture);
     return { ok: problems.length === 0, problems, speech, gesture, claim, face };
   }
