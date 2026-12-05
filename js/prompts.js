@@ -99,6 +99,28 @@ export function publicFacts(s) {
   return lines.join('\n');
 }
 
+// 内訳の数え方：同じ役職を名乗った人のうち、本物は1人。偽者は人狼か狂人で、狂人は1人だけ。
+// 人狼ではないと分かった名乗り手（霊媒で人狼ではない・夜に襲われた）が2人以上いれば、1人が本物、1人が狂人。
+// 残りの名乗り手は偽者で、狂人はもう数に入っているので人狼。霊媒師が1人だけ（対抗なし）のときに限る
+export function countDeduction(s) {
+  const out = [];
+  const meds = [...new Set(s.claims.filter(c => c.role === 'medium').map(c => c.who))];
+  const medOk = meds.length === 1;
+  const notWolf = x => (s.status[x] && s.status[x].state === 'killed') || (medOk && s.claims.some(c => c.who === meds[0] && c.role === 'medium' && (c.results || []).some(r => r.target === x && !r.wolf)));
+  const isWolfKnown = x => medOk && s.claims.some(c => c.who === meds[0] && c.role === 'medium' && (c.results || []).some(r => r.target === x && r.wolf));
+  for (const role of ['seer', 'medium']) {
+    const cl = [...new Set(s.claims.filter(c => c.role === role).map(c => c.who))];
+    if (cl.length < 2) continue;
+    const H = cl.filter(notWolf);
+    if (H.length < 2) continue;
+    const rest = cl.filter(x => !H.includes(x) && !isWolfKnown(x));
+    const why = H.map(x => NAME[x] + (s.status[x].state === 'killed' ? '（襲われた）' : '（霊媒で人狼ではない）')).join('・');
+    if (rest.length) out.push(`- 内訳の数え方：${roleName(role)}を名乗ったのは${cl.map(x => NAME[x]).join('・')}の${cl.length}人。本物は1人だけで、残りは人狼か狂人の偽者。人狼ではないと分かっている${why}の${H.length}人のうち、本物は多くても1人なので、少なくとも1人は狂人（人間側は役職を偽らない）。狂人は1人しかいないので、まだ分かっていない${rest.map(x => NAME[x]).join('・')}は偽者でしかも狂人ではありえない＝人狼で確定（村人が偽って名乗った、という筋はこのゲームでは成り立たない）`);
+    else out.push(`- 内訳の数え方：${roleName(role)}を名乗った${why}のうち、本物は1人、狂人が1人。狂人はもう数に入っているので、ほかの役職を偽って名乗る人がいれば、それは人狼`);
+  }
+  return out;
+}
+
 // 公開情報とルールから、コードが計算して言える結論（AI の推理力に頼らない）
 export function derivedFacts(s) {
   const out = [];
@@ -107,6 +129,7 @@ export function derivedFacts(s) {
   const quiet = [];
   for (let d = 2; d <= s.day; d++) if (!idsOf(s).some(id => s.status[id].state === 'killed' && s.status[id].day === d)) quiet.push(d);
   quiet.forEach(d => out.push(`- ${d}日目の朝は誰も死ななかった。人狼は毎夜必ず誰かを襲うので、狩人がその相手を守り切ったということ。狩人が守っていた相手は、人狼に狙われた人＝人狼ではない`));
+  out.push(...countDeduction(s));
   for (const role of ['seer', 'medium']) {
     const claimers = [...new Set(s.claims.filter(c => c.role === role).map(c => c.who))];
     if (claimers.length < 2) continue;

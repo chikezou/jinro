@@ -1799,4 +1799,24 @@ await test('追放した占い師に霊媒で「人狼ではない」と出て�
   assert.ok(g.stratTopics().some(o => o.key === 'black' && o.topic.includes(NAME[x])));
 });
 
+await test('内訳の数え方：占い師3人のうち2人が霊媒で人狼ではないと出たら、残る1人は人狼で確定', async () => {
+  const P = await import('../js/prompts.js');
+  const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(8) });
+  const g = new Game(ai, { storage: null, rng: E.makeRng(8) });
+  g.start(8);
+  await g.night0(); await g.morning();
+  const s = g.s;
+  const [a, b, c, m] = E.alive(s).filter(id => id !== HUMAN);
+  s.claims = [];
+  [a, b, c].forEach(x => E.recordClaim(s, x, { role: 'seer', results: [] }));
+  s.status[a] = { state: 'exiled', day: 1 };
+  E.recordClaim(s, m, { role: 'medium', results: [{ target: a, wolf: false }] });
+  assert.equal(P.countDeduction(s).length, 0, '1人だけでは言えない');
+  s.status[b] = { state: 'exiled', day: 2 };
+  E.recordClaim(s, m, { role: 'medium', results: [{ target: a, wolf: false }, { target: b, wolf: false }] });
+  const f = P.countDeduction(s).join('');
+  assert.ok(f.includes(`${NAME[c]}は偽者でしかも狂人ではありえない＝人狼で確定`), f);
+  assert.ok(P.publicFacts(s).includes('人狼で確定'));
+});
+
 console.log(`\n${passed} passed`);
