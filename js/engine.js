@@ -135,7 +135,8 @@ export function decideCounters(s, role, rng) {
   const madOut = !!mad && rng(100) < COUNTER_ODDS.madman[role];
   if (madOut) out.push({ id: mad, fake: true });
   const wolfIn = idsOf(s).some(id => isWolf(s, id) && claimedRole(id));
-  const wolves = al.filter(id => isWolf(s, id) && !claimedRole(id) && !fakingOther(id));
+  const noFake = (s.secret && s.secret.plan && s.secret.plan.noFake) || [];
+  const wolves = al.filter(id => isWolf(s, id) && !claimedRole(id) && !fakingOther(id) && !noFake.includes(id));
   // 仲間がもう別の役職を偽っているなら、2人そろって名乗り出るのはまれ（両方とも偽者だと見られ、まとめて追放されかねない）
   const wolfFakingOther = idsOf(s).some(id => isWolf(s, id) && fakingOther(id));
   const odds = wolfFakingOther ? COUNTER_ODDS.wolfPartnerOut : (madOut ? COUNTER_ODDS.wolfWithMad : COUNTER_ODDS.wolfAlone);

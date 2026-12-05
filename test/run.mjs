@@ -1819,4 +1819,26 @@ await test('内訳の数え方：占い師3人のうち2人が霊媒で人狼で
   assert.ok(P.publicFacts(s).includes('人狼で確定'));
 });
 
+await test('夜の相談で「偽らない」と決めた仲間は、対抗確認のくじでも名乗らない。予定は相談の文面に出る', async () => {
+  const P = await import('../js/prompts.js');
+  for (let seed = 1; seed <= 30; seed++) {
+    const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(seed) });
+    const g = new Game(ai, { storage: null, rng: E.makeRng(seed) });
+    g.start(seed);
+    const wolves = E.alive(g.s).filter(x => x !== HUMAN && g.s.roles[x] === 'wolf');
+    if (!wolves.length) continue;
+    const w = wolves[0];
+    g.s.secret.plan = { seerFaker: w, mediumFaker: '', seerTiming: 'first', mediumTiming: 'after' };
+    assert.ok(P.wolfChatMessages(g.s, w, true)[0].content.includes('占い師を偽って名乗る（本物より先に自分から）'));
+    g.ai.raw = async () => JSON.stringify({ reply: '僕は出ないでおくよ。', fake: 'none', timing: '', memo: '潜伏' });
+    await g.wolfReply(w, 'どうする？', true);
+    assert.equal(g.s.secret.plan.seerFaker, '');
+    assert.ok(g.s.secret.plan.noFake.includes(w));
+    assert.ok(P.wolfChatMessages(g.s, w, true)[0].content.includes('偽って名乗らない（相談で決めた）'));
+    for (let i = 0; i < 40; i++) assert.ok(!E.decideCounters(g.s, 'seer', E.makeRng(i)).some(c => c.id === w && c.fake));
+    return;
+  }
+  assert.fail('人狼のAIがいる配役が見つからない');
+});
+
 console.log(`\n${passed} passed`);

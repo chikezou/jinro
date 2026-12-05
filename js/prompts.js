@@ -1036,6 +1036,16 @@ ${said ? `${NAME[HUMAN]}さん「${said}」` : `★広間の出来事：${event}
   return [{ role: 'system', content: system }, { role: 'user', content: user }];
 }
 
+// 人狼の仲間（AI）の、今の偽りの予定（相談で決めたこと）
+function myFakePlan(s, id) {
+  const plan = (s.secret && s.secret.plan) || {};
+  const done = s.claims.filter(c => c.who === id && ['seer', 'medium'].includes(c.role)).map(c => roleName(c.role));
+  if (done.length) return `もう${done[0]}を偽って名乗っている。`;
+  for (const role of ['seer', 'medium']) if (plan[role === 'seer' ? 'seerFaker' : 'mediumFaker'] === id)
+    return `${roleName(role)}を偽って名乗る（${plan[role === 'seer' ? 'seerTiming' : 'mediumTiming'] === 'first' ? '本物より先に自分から' : '本物が名乗ったら対抗して'}）。`;
+  return (plan.noFake || []).includes(id) ? '偽って名乗らない（相談で決めた）。' : 'まだ決めていない（決めなければ、偽って名乗らないものとして扱う）。';
+}
+
 // 人狼の仲間（AI）が、人狼のプレイヤーと夜にひそひそ相談する
 export function wolfChatMessages(s, id, meeting) {
   const others = alive(s).filter(x => !(s.roles[x] === 'wolf'));
@@ -1055,8 +1065,9 @@ ${meeting ? '今夜は襲撃はない。顔合わせとして、これからの�
 人狼だけが知っている手がかり：
 ${wolfIntel(s).map(x => '- ' + x).join('\n')}`}
 ${NAME[HUMAN]}さんの言うことに耳を傾け、賛成でも反対でも、理由を添えて短く答える。最後に決めるのは${NAME[HUMAN]}さん。
-あなた自身が占い師や霊媒師を偽ると決めたら fake にその役職を、やめると決めたら "none" を書く（${NAME[HUMAN]}さんが偽ると言ったなら、あなたは同じ役職を偽らないのが普通）。
-返答は JSON だけ：{"reply": "${NAME[HUMAN]}さんへのひそひそ声（1〜3文、120字まで。口調は自分の人柄のまま）", ${meeting ? '' : '"attack": "今の時点で襲うのがよいと思う人物id", '}"fake": "seer / medium / none / 空文字（変更なし）", "timing": "first（先に名乗る）/ after（本物の後に対抗）/ 空文字", "memo": "メモの更新版（決めた作戦を必ず書く。200字まで）"}`;
+今のあなたの予定：${myFakePlan(s, id)}
+相談で決めたことは、昼にそのまま実行される。fake には、この相談を踏まえた「あなた自身の」今の予定を必ず書く（占い師を偽るなら seer、霊媒師なら medium、偽らないなら none）。reply で言ったことと fake を食い違わせない（「出ない」と言ったなら none、「出る」と言ったならその役職）。${NAME[HUMAN]}さんが偽ると言った役職は、あなたは偽らないのが普通。
+返答は JSON だけ：{"reply": "${NAME[HUMAN]}さんへのひそひそ声（1〜3文、120字まで。口調は自分の人柄のまま）", ${meeting ? '' : '"attack": "今の時点で襲うのがよいと思う人物id", '}"fake": "seer / medium / none", "timing": "first（本物より先に自分から名乗る）/ after（本物が名乗ったら対抗して名乗る）。偽らないなら空文字", "memo": "メモの更新版（決めた作戦を必ず書く。200字まで）"}`;
   const user = `【公開情報】
 ${publicFacts(s)}
 

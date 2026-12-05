@@ -1282,6 +1282,9 @@ export class Game {
       if (o.fake === role) { plan[key] = partner; if (o.timing === 'first' || o.timing === 'after') plan[tk] = o.timing; }
       else if ((o.fake === 'none' || (o.fake && o.fake !== role)) && plan[key] === partner) plan[key] = '';
     }
+    // 「偽らない」と決めたら、対抗確認のくじでも名乗らせない（相談と昼の動きを食い違わせない）
+    plan.noFake = (plan.noFake || []).filter(x => x !== partner);
+    if (o.fake === 'none') plan.noFake.push(partner);
     s.secret.planNotes = (s.secret.planNotes || []).concat(o.fake ? [{ day: s.day, who: partner, fake: o.fake, timing: o.timing || '' }] : []);
   }
   // 顔合わせを終える
