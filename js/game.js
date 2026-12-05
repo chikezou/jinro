@@ -552,7 +552,9 @@ export class Game {
     const al = E.alive(s);
     const claimers = role => [...new Set(s.claims.filter(c => c.role === role).map(c => c.who))].filter(x => al.includes(x));
     const seers = claimers('seer');
-    const blacks = [...new Set(s.claims.filter(c => c.role === 'seer' && al.includes(c.who)).flatMap(c => (c.results || []).filter(r => r.wolf).map(r => r.target)))].filter(x => al.includes(x));
+    // 名乗った人がもういなくても（追放・襲撃）、霊媒で人狼と出ていなければ、その「人狼だった」はまだ生きた手がかり
+    const wolfByMedium = x => s.claims.some(c => c.role === 'medium' && (c.results || []).some(r => r.target === x && r.wolf));
+    const blacks = [...new Set(s.claims.filter(c => c.role === 'seer' && !wolfByMedium(c.who)).flatMap(c => (c.results || []).filter(r => r.wolf).map(r => r.target)))].filter(x => al.includes(x));
     const noDeath = s.day >= 2 && !E.idsOf(s).some(id => s.status[id].state === 'killed' && s.status[id].day === s.day);
     const m = E.marginCases(s).cases[0].misses;
     const out = [];

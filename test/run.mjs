@@ -1777,4 +1777,23 @@ await test('プロローグの公開の事実：自己紹介の仕事や間柄�
   assert.ok(RULE_POINTS.includes('「なぜ知っている？」と疑わない'));
 });
 
+await test('追放した占い師に霊媒で「人狼ではない」と出ても、狂人とは決めつけない。その人の「人狼だった」はまだ手がかり', async () => {
+  const P = await import('../js/prompts.js');
+  const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(7) });
+  const g = new Game(ai, { storage: null, rng: E.makeRng(7) });
+  g.start(7);
+  await g.night0(); await g.morning();
+  const s = g.s;
+  const [a, b, m, x] = E.alive(s).filter(id => id !== HUMAN);
+  E.recordClaim(s, a, { role: 'seer', results: [{ target: x, wolf: true }] });
+  E.recordClaim(s, b, { role: 'seer', results: [{ target: x, wolf: false }] });
+  s.status[a] = { state: 'exiled', day: 1 };
+  E.recordClaim(s, m, { role: 'medium', results: [{ target: a, wolf: false }] });
+  s.day = 2;
+  const f = P.publicFacts(s);
+  assert.ok(f.includes('偽者（狂人）だったとは言えない'), f);
+  assert.ok(f.includes(`${NAME[x]}を追放して霊媒で確かめれば`));
+  assert.ok(g.stratTopics().some(o => o.key === 'black' && o.topic.includes(NAME[x])));
+});
+
 console.log(`\n${passed} passed`);

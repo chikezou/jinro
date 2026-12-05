@@ -121,7 +121,9 @@ export function derivedFacts(s) {
         const w = [...vals][0];
         out.push(`- ${NAME[t]}：${roleName(role)}を名乗る${names}が、どちらも「${yesno(w)}」と言っている。どちらが本物でも${NAME[t]}は${w ? '人狼' : '人狼ではない（狂人の可能性だけ残る）'}。名乗った全員が偽者という例外を除く`);
       } else {
-        out.push(`- ${NAME[t]}：${roleName(role)}を名乗る人の結果が割れている（${ws.map(([x, w]) => `${NAME[x]}は「${w ? '人狼' : '人狼ではない'}」`).join('、')}）。どちらかが嘘をついている`);
+        // 名乗った人が追放され、霊媒で「人狼ではない」と出ても、本物か狂人かは決まらない
+        const gone = ws.filter(([x]) => s.status[x].state === 'exiled' && s.claims.some(c => c.role === 'medium' && (c.results || []).some(r => r.target === x && !r.wolf))).map(([x]) => NAME[x]);
+        out.push(`- ${NAME[t]}：${roleName(role)}を名乗る人の結果が割れている（${ws.map(([x, w]) => `${NAME[x]}は「${w ? '人狼' : '人狼ではない'}」`).join('、')}）。どちらかが嘘をついている。${s.status[t] && s.status[t].state === 'alive' ? `${NAME[t]}を追放して霊媒で確かめれば、どちらが嘘かがはっきりする。` : ''}${gone.length ? `${gone.join('・')}は追放されて霊媒で「人狼ではない」と出たが、本物の占い師でも狂人でも同じ結果になるので、これだけでは${gone.join('・')}が偽者（狂人）だったとは言えない。` : ''}`);
       }
     });
   }
@@ -306,6 +308,7 @@ export function roleSheet(s, id) {
         : 'あなたは、最初の結果が出る朝（追放があった翌朝）まで名乗らないつもりでいる（結果のないうちに名乗ると狙われるだけだから）。ただし、自分が追放されそうになったら名乗り出て止める。');
     }
     L.push('名乗り出る前は結果を口にしない。名乗り出たら結果をすべて正直に言い、その後も毎朝必ず報告する。');
+    k.medium.filter(x => !x.wolf && s.claims.some(c => c.who === x.target && c.role === 'seer')).forEach(x => L.push(`${NAME[x.target]}は占い師を名乗っていたが、あなたの結果は「人狼ではない」。これは本物の占い師でも狂人でも同じ結果なので、${NAME[x.target]}が本物だったか狂人だったかは、あなたにも分からない。結果を伝えるときに「狂人だった」「偽者だった」と言い切らない。${NAME[x.target]}が「人狼だった」と言った相手がいれば、その人を追放すれば真偽が分かる。`));
     L.push(...rivalNote(s, id, 'medium'));
   }
   if (r === 'guard') {
