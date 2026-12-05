@@ -252,7 +252,12 @@ export class Game {
       try {
         const obj = await this.ai.json('polish', P.polishMessages(s, orig), { text: orig });
         const t = String((obj && obj.text) || '').trim().replace(/^「|」$/g, '');
-        if (t && t !== orig && t.length <= orig.length * 2 + 60) { entry.raw = orig; entry.text = t.slice(0, 400); }
+        if (t && t !== orig && t.length <= orig.length * 2 + 60) {
+          entry.raw = orig; entry.text = t.slice(0, 400);
+          // プレイヤーの提案として相談中なら、提案の文も清書に差し替える
+          const pd = s.pending;
+          if (pd && pd.who === HUMAN && pd.text === orig.replace(/\s+/g, ' ').slice(0, 200)) pd.text = entry.text.replace(/\s+/g, ' ').slice(0, 200);
+        }
       } catch (e) { console.error(e); }
     })();
     const p = job.finally(() => { if (this.polishing === p) this.polishing = null; this.save(); this.onUpdate(); });
@@ -478,7 +483,7 @@ export class Game {
     // 直前の発言が提案や皆への問いかけなら、次の巡の最初の人たちがそれに答える
     const lastSpeech = recent[recent.length - 1];
     const ask = lastSpeech && proposalKind(lastSpeech.text);
-    const quote = ask ? `「${lastSpeech.text.slice(0, 40)}${lastSpeech.text.length > 40 ? '…' : ''}」` : '';
+    const quote = ask ? `「${lastSpeech.text}」` : '';
     const replyTopic = ask === 'proposal'
       ? `${NAME[lastSpeech.who]}さんの提案${quote}に、賛成か反対かを、良い点と悪い点を比べて答える（agree に賛否を入れる）。賛成なら、どう進めるかも一言`
       : ask === 'question' ? `${NAME[lastSpeech.who]}さんの皆への問いかけ${quote}に、自分の考えで答える` : '';
@@ -746,7 +751,7 @@ export class Game {
     if (s.pending && s.pending.day !== s.day) s.pending = null;
     let p = s.pending;
     const agree = obj && (obj.agree === true || obj.agree === false) ? obj.agree : null;
-    const prop = obj && typeof obj.proposal === 'string' ? obj.proposal.trim().replace(/^[「『]|[」』]$/g, '').slice(0, 50) : '';
+    const prop = obj && typeof obj.proposal === 'string' ? obj.proposal.trim().replace(/^[「『]|[」』]$/g, '').slice(0, 100) : '';
     if (p && who !== p.who) p.seen = (p.seen || 0) + 1;
     if (p && who !== p.who && agree !== null && !p.yes.includes(who) && !p.no.includes(who)) {
       (agree ? p.yes : p.no).push(who);
@@ -1122,7 +1127,7 @@ export class Game {
     if (s.phase === 'day' && t) this.trackRebuttal(HUMAN, t, true);
     if (s.phase === 'day' && t) {
       const isProp = proposalKind(t) === 'proposal' && !(s.pending && s.pending.day === s.day && humanStance(t) !== null);
-      this.trackProposal(HUMAN, isProp ? { proposal: t.replace(/\s+/g, ' ').slice(0, 50) } : { agree: humanStance(t) }, t, tag);
+      this.trackProposal(HUMAN, isProp ? { proposal: t.replace(/\s+/g, ' ').slice(0, 200) } : { agree: humanStance(t) }, t, tag);
     }
     return true;
   }
