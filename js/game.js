@@ -558,7 +558,7 @@ export class Game {
     const noDeath = s.day >= 2 && !E.idsOf(s).some(id => s.status[id].state === 'killed' && s.status[id].day === s.day);
     const m = E.marginCases(s).cases[0].misses;
     const out = [];
-    if (blacks.length) out.push({ key: 'black', topic: `占い師を名乗る人に「人狼だった」と言われた${blacks.map(x => NAME[x]).join('・')}を、今日追放するかどうかを提案する（良い点と悪い点を比べる）` });
+    if (blacks.length) out.push({ key: 'black', topic: `占い師を名乗る人に「人狼だった」と言われた${blacks.map(x => NAME[x]).join('・')}を、今日追放して確かめるべきかどうか、自分の考えを言う（良い点と悪い点を比べる）` });
     if (seers.length >= 3) out.push({ key: 'roller', topic: '占い師を名乗る人が3人いる。名乗った人を順に追放するか、別の進め方にするかを提案する（良い点と悪い点を比べる）' });
     else if (seers.length === 2) out.push({ key: 'two', topic: '占い師を名乗る人が2人いる。今日はどちらかを追放するか、まだ何も分かっていない人から選ぶか、「人狼だった」と言われた人で確かめるか、進め方を提案する' });
     if (m >= 0 && m <= 1 && s.day >= 2) out.push({ key: 'margin', topic: `GMの数え方では、あと${m}回しか外せない場合がある。それを踏まえて、今日の追放の方針を提案する（確かな手がかりのある人を優先するか、など）` });
@@ -781,7 +781,8 @@ export class Game {
       p = null;
     }
     // 相談中の提案があるうちは、新しい提案で上書きしない
-    if (!p && prop.length >= 4 && !s.rules.some(r => r.day === s.day && r.text === prop)) {
+    // 特定の人を追放先・投票先に決める提案は、決まりにしない（誰に入れるかは投票そのもので決める）
+    if (!p && prop.length >= 4 && !namesExileTarget(prop, E.alive(s).map(x => NAME[x])) && !s.rules.some(r => r.day === s.day && r.text === prop)) {
       s.pending = { day: s.day, who, text: prop, yes: [who], no: [], seen: 0 };
     }
   }
@@ -1542,6 +1543,19 @@ export function humanStance(t) {
 }
 
 // 発言が「進め方・作戦の提案」か「皆への問いかけ」かを見分ける
+// 提案が「〇〇さんを追放する／〇〇さんに投票する」のように、特定の人を追放先・投票先に決めるものか。
+// 「〇〇さん以外から」「〇〇さんは残して」のように外す人を言うだけなら、進め方の提案として扱う
+export function namesExileTarget(t, names) {
+  const x = String(t || '');
+  return names.some(n => {
+    const nm = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const hon = '(さん|君|くん|ちゃん|様|氏)?';
+    const near = new RegExp(`${nm}${hon}(を|に|へ|で)?[^。、]{0,4}(追放|吊|投票|入れ|票を|票が)|(追放|吊る|吊り|投票)(先|する(の|人)?|相手)?(は|を|に|として|も)?[^。、]{0,3}${nm}`);
+    const spared = new RegExp(`${nm}${hon}[^。]{0,8}(以外|を除|は除|は残|を残|を外|は外|は対象外)`);
+    return near.test(x) && !spared.test(x);
+  });
+}
+
 export function proposalKind(t) {
   const x = String(t || '');
   // 前の提案の説明や振り返り（「提案してたんですよ」「さっきの提案は」）は、新しい提案ではない

@@ -1050,7 +1050,10 @@ await test('GMにみんなの前で確認：プレイヤーも AI も聞け、�
 
 
 await test('提案への反応：プレイヤーが提案すると、次の巡の最初の2人がそれに賛否を答える論点になる', async () => {
-  const { proposalKind } = await import('../js/game.js');
+  const { proposalKind, namesExileTarget } = await import('../js/game.js');
+  const nm = ['石田', '藤堂', 'ちけ', 'ユウト'];
+  ['ちけを追放して占い師の真偽と結果を確かめる', '今日はユウトさんに投票しよう', '私から見たら石田さん追放一択です', '追放先はユウトさんにしませんか'].forEach(x => assert.ok(namesExileTarget(x, nm), x));
+  ['今日はサイコロで投票する', '占い師の藤堂さんと石田さんは残して、まだ何も分かっていない人から投票しよう', '今夜の占い先は藤堂さんに一任する', '石田さん以外から投票先を選ぼう'].forEach(x => assert.ok(!namesExileTarget(x, nm), x));
   ['占い師以外は、全員が投票先を先に言ってから議論しませんか？', '今日は黙っている人から順番に話すのはどうかな。', '作戦なんだけど、名乗っていない人の中から選ぼう。'].forEach(t => assert.equal(proposalKind(t), 'proposal', t));
   assert.equal(proposalKind('みんなはレンさんのことどう思う？'), 'question');
   assert.equal(proposalKind('レンさんが怪しいと思います。'), '');
@@ -1730,11 +1733,11 @@ await test('進め方の論点：巡ごとに1人へ、状況に合った進め�
   const [a, b, x] = E.alive(s).filter(id => id !== 'player');
   E.recordClaim(s, a, { role: 'seer', results: [{ target: x, wolf: true }] });
   E.recordClaim(s, b, { role: 'seer', results: [{ target: x, wolf: false }] });
-  const p1 = g.codePlan(4, {}, false).filter(p => /提案する/.test(p.topic) && /人狼だった/.test(p.topic));
+  const p1 = g.codePlan(4, {}, false).filter(p => /追放して確かめる/.test(p.topic) && /人狼だった/.test(p.topic));
   assert.equal(p1.length, 1, '人狼だと言われた人の扱い');
   const p2 = g.codePlan(4, {}, false).map(p => p.topic);
   assert.ok(p2.some(t => t.includes('占い師を名乗る人が2人いる')), p2.join('\n'));
-  assert.ok(!p2.some(t => /人狼だった」と言われた.*今日追放するかどうか/.test(t)), '同じ種類を繰り返した');
+  assert.ok(!p2.some(t => /人狼だった」と言われた.*追放して確かめる/.test(t)), '同じ種類を繰り返した');
   const { WOLF_THEORY } = await import('../js/data.js');
   assert.ok(WOLF_THEORY.includes('進め方の提案を味方につける'));
 });
