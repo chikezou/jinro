@@ -137,10 +137,18 @@ export function decideCounters(s, role, rng) {
   const wolfIn = idsOf(s).some(id => isWolf(s, id) && claimedRole(id));
   const noFake = (s.secret && s.secret.plan && s.secret.plan.noFake) || [];
   const wolves = al.filter(id => isWolf(s, id) && !claimedRole(id) && !fakingOther(id) && !noFake.includes(id));
+  // 臨機応変を任された仲間：同じ役職がもう2人以上名乗っていたら、3人目になるのは控えやすい
+  const flex = (s.secret && s.secret.plan && s.secret.plan.flex) || [];
+  const already = new Set(s.claims.filter(c => c.role === role).map(c => c.who)).size;
   // 仲間がもう別の役職を偽っているなら、2人そろって名乗り出るのはまれ（両方とも偽者だと見られ、まとめて追放されかねない）
   const wolfFakingOther = idsOf(s).some(id => isWolf(s, id) && fakingOther(id));
   const odds = wolfFakingOther ? COUNTER_ODDS.wolfPartnerOut : (madOut ? COUNTER_ODDS.wolfWithMad : COUNTER_ODDS.wolfAlone);
-  if (!wolfIn && wolves.length && rng(100) < odds[role]) out.push({ id: wolves[rng(wolves.length)], fake: true });
+  if (!wolfIn && wolves.length) {
+    const w = wolves[rng(wolves.length)];
+    const o = flex.includes(w) && already >= 2 ? Math.min(odds[role], 10) : odds[role];
+    if (rng(100) < o) out.push({ id: w, fake: true });
+    else if (flex.includes(w) && already >= 2) out.push({ id: w, heldBack: true });
+  }
   for (let i = out.length - 1; i > 0; i--) { const k = rng(i + 1); [out[i], out[k]] = [out[k], out[i]]; }
   return out;
 }

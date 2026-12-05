@@ -581,7 +581,7 @@ function humanNight(s) {
   const al = s.ids.filter(id => s.status[id].state === 'alive' && id !== HUMAN);
   let ids = al, text = '';
   if (w.act === 'meeting') {
-    return [el('span', 'note', '初夜の顔合わせ。仲間の人狼と作戦を相談できます（襲撃はありません）。'), ...whisperBox(), (() => { const b = el('button', '', '相談を終える'); b.type = 'button'; b.disabled = game.busy; b.onclick = () => game.endMeeting(); return b; })()];
+    return [el('span', 'note', '初夜の顔合わせ。仲間の人狼と作戦を相談できます（襲撃はありません）。仲間に占い師や霊媒師を「偽って出て」「出ないで」「臨機応変に」と頼むと、昼はそのとおりに動きます。'), ...whisperBox(), (() => { const b = el('button', '', '相談を終える'); b.type = 'button'; b.disabled = game.busy; b.onclick = () => game.endMeeting(); return b; })()];
   }
   if (w.act === 'divine') {
     const seen = s.knowledge[HUMAN].seer.map(x => x.target);

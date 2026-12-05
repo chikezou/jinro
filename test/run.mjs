@@ -1841,4 +1841,38 @@ await test('夜の相談で「偽らない」と決めた仲間は、対抗確�
   assert.fail('人狼のAIがいる配役が見つからない');
 });
 
+await test('臨機応変を任された仲間：3人目は控えやすく、相方が単独の占い師に人狼と言われたら出ることがある。夜に理由を伝える', async () => {
+  const P = await import('../js/prompts.js');
+  for (let seed = 1; seed <= 60; seed++) {
+    const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(seed) });
+    const g = new Game(ai, { storage: null, rng: E.makeRng(seed) });
+    g.start(seed, { mode: 'player', name: 'テスト', humanRole: 'wolf' });
+    const w = E.alive(g.s).find(x => x !== HUMAN && g.s.roles[x] === 'wolf');
+    if (!w) continue;
+    g.s.secret.plan = { seerFaker: w, mediumFaker: '', seerTiming: 'first', mediumTiming: 'after' };
+    g.ai.raw = async () => JSON.stringify({ reply: '状況を見て決めるね。', fake: 'flex', timing: '', memo: '臨機応変' });
+    await g.wolfReply(w, '臨機応変でお願い', true);
+    assert.equal(g.s.secret.plan.seerFaker, '');
+    assert.ok(g.s.secret.plan.flex.includes(w));
+    assert.ok(P.wolfChatMessages(g.s, w, true)[0].content.includes('臨機応変（相談で任された）'));
+    // 3人目は控えやすい
+    const others = E.alive(g.s).filter(x => x !== HUMAN && x !== w).slice(0, 2);
+    others.forEach(x => E.recordClaim(g.s, x, { role: 'seer', results: [] }));
+    let held = 0, out = 0;
+    for (let i = 0; i < 200; i++) { const l = E.decideCounters(g.s, 'seer', E.makeRng(i)); if (l.some(c => c.id === w && c.heldBack)) held++; if (l.some(c => c.id === w && c.fake)) out++; }
+    assert.ok(held > out * 3, `held ${held} out ${out}`);
+    // 相方が単独の占い師に人狼と言われた
+    g.s.claims = [];
+    g.s.day = 1;
+    E.recordClaim(g.s, others[0], { role: 'seer', results: [{ target: HUMAN, wolf: true }] });
+    g.flexStep();
+    const note = g.s.secret.flexNotes.pop();
+    assert.ok(note && note.who === w && /人狼だと言った/.test(note.text));
+    g.s.secret.flexNotes.push(note);
+    assert.ok(P.wolfChatMessages(g.s, w, false)[0].content.includes('臨機応変の判断で動いた'));
+    return;
+  }
+  assert.fail('人狼のプレイヤーと人狼のAIがいる配役が見つからない');
+});
+
 console.log(`\n${passed} passed`);

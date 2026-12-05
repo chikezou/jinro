@@ -1043,7 +1043,14 @@ function myFakePlan(s, id) {
   if (done.length) return `もう${done[0]}を偽って名乗っている。`;
   for (const role of ['seer', 'medium']) if (plan[role === 'seer' ? 'seerFaker' : 'mediumFaker'] === id)
     return `${roleName(role)}を偽って名乗る（${plan[role === 'seer' ? 'seerTiming' : 'mediumTiming'] === 'first' ? '本物より先に自分から' : '本物が名乗ったら対抗して'}）。`;
+  if ((plan.flex || []).includes(id)) return '臨機応変（相談で任された）。同じ役職を名乗る人の数や、仲間が疑われ具合を見て、出るか控えるかをその場で決める。';
   return (plan.noFake || []).includes(id) ? '偽って名乗らない（相談で決めた）。' : 'まだ決めていない（決めなければ、偽って名乗らないものとして扱う）。';
+}
+
+// 臨機応変で動いた（または控えた）ことを、その夜の相談で仲間に伝える
+function flexReport(s, id) {
+  const notes = ((s.secret && s.secret.flexNotes) || []).filter(n => n.who === id && n.day === s.day);
+  return notes.length ? `\n今日、あなたは臨機応変の判断で動いた：${notes.map(n => n.text).join('。')}。${NAME[HUMAN]}さんに、最初にそのことと理由を短く伝える。` : '';
 }
 
 // 人狼の仲間（AI）が、人狼のプレイヤーと夜にひそひそ相談する
@@ -1066,8 +1073,8 @@ ${meeting ? '今夜は襲撃はない。顔合わせとして、これからの�
 ${wolfIntel(s).map(x => '- ' + x).join('\n')}`}
 ${NAME[HUMAN]}さんの言うことに耳を傾け、賛成でも反対でも、理由を添えて短く答える。最後に決めるのは${NAME[HUMAN]}さん。
 今のあなたの予定：${myFakePlan(s, id)}
-相談で決めたことは、昼にそのまま実行される。fake には、この相談を踏まえた「あなた自身の」今の予定を必ず書く（占い師を偽るなら seer、霊媒師なら medium、偽らないなら none）。reply で言ったことと fake を食い違わせない（「出ない」と言ったなら none、「出る」と言ったならその役職）。${NAME[HUMAN]}さんが偽ると言った役職は、あなたは偽らないのが普通。
-返答は JSON だけ：{"reply": "${NAME[HUMAN]}さんへのひそひそ声（1〜3文、120字まで。口調は自分の人柄のまま）", ${meeting ? '' : '"attack": "今の時点で襲うのがよいと思う人物id", '}"fake": "seer / medium / none", "timing": "first（本物より先に自分から名乗る）/ after（本物が名乗ったら対抗して名乗る）。偽らないなら空文字", "memo": "メモの更新版（決めた作戦を必ず書く。200字まで）"}`;
+相談で決めたことは、昼にそのまま実行される。fake には、この相談を踏まえた「あなた自身の」今の予定を必ず書く（占い師を偽るなら seer、霊媒師なら medium、偽らないなら none、${NAME[HUMAN]}さんに「状況を見て決めて」「臨機応変に」と任されたら flex）。reply で言ったことと fake を食い違わせない（「出ない」と言ったなら none、「出る」と言ったならその役職、「様子を見て決める」なら flex）。${flexReport(s, id)}${NAME[HUMAN]}さんが偽ると言った役職は、あなたは偽らないのが普通。
+返答は JSON だけ：{"reply": "${NAME[HUMAN]}さんへのひそひそ声（1〜3文、120字まで。口調は自分の人柄のまま）", ${meeting ? '' : '"attack": "今の時点で襲うのがよいと思う人物id", '}"fake": "seer / medium / none / flex", "timing": "first（本物より先に自分から名乗る）/ after（本物が名乗ったら対抗して名乗る）。偽らないなら空文字", "memo": "メモの更新版（決めた作戦を必ず書く。200字まで）"}`;
   const user = `【公開情報】
 ${publicFacts(s)}
 

@@ -379,8 +379,34 @@ export class Game {
   shouldNudge() { return this.talkProgress() >= 1; }
 
   // 次の発言者と論点
+  // 臨機応変を任された仲間の人狼：名乗っている占い師が1人だけで、その人があなた（人狼）を「人狼だった」と言ったら、
+  // 対抗して占い師に出ることがある（その日に一度だけくじ）。出たら作戦に入れ、夜に理由を伝える
+  flexStep() {
+    const s = this.s;
+    const plan = s.secret && s.secret.plan;
+    if (!plan || !(plan.flex || []).length || s.status[HUMAN].state !== 'alive') return;
+    const done = (s.secret.flexDays = s.secret.flexDays || []);
+    if (done.includes(s.day)) return;
+    const seers = [...new Set(s.claims.filter(c => c.role === 'seer').map(c => c.who))];
+    if (seers.length !== 1) return;
+    const black = s.claims.some(c => c.who === seers[0] && c.role === 'seer' && (c.results || []).some(r => r.target === HUMAN && r.wolf));
+    if (!black) return;
+    const p = plan.flex.find(x => E.alive(s).includes(x) && !s.claims.some(c => c.who === x && c.role !== 'villager'));
+    if (!p) return;
+    done.push(s.day);
+    if (this.rng(100) < 50) {
+      plan.seerFaker = p; plan.seerTiming = 'first';
+      this.flexNote(p, `占い師が${NAME[HUMAN]}さんを人狼だと言ったので、対抗して占い師に出て、${NAME[HUMAN]}さんをかばった`);
+    } else this.flexNote(p, `占い師が${NAME[HUMAN]}さんを人狼だと言ったが、二人とも疑われるのを避けて、出ずに様子を見た`);
+  }
+  flexNote(id, text) {
+    const s = this.s;
+    (s.secret.flexNotes = s.secret.flexNotes || []).push({ day: s.day, who: id, text });
+  }
+
   async plan() {
     const s = this.s;
+    this.flexStep();
     const n = Math.max(2, Math.min(6, this.ai.settings.speakersPerRound || 4));
     const al = E.alive(s).filter(id => id !== HUMAN);
     const spoken = {};
@@ -1168,7 +1194,9 @@ export class Game {
     const ck = s.check;
     if (!ck) return;
     tag = tag || ck.tag;
-    const list = E.decideCounters(s, ck.role, this.rng);
+    const all = E.decideCounters(s, ck.role, this.rng);
+    all.filter(c => c.heldBack).forEach(c => this.flexNote(c.id, `${ROLES[ck.role]}を名乗る人がもう${new Set(s.claims.filter(x => x.role === ck.role).map(x => x.who)).size}人いたので、3人目になるのは控えた`));
+    const list = all.filter(c => !c.heldBack);
     ck.fakers = list.filter(c => c.fake).map(c => c.id);
     for (const c of list) {
       if (s.status[c.id]?.state !== 'alive') continue;
@@ -1282,9 +1310,12 @@ export class Game {
       if (o.fake === role) { plan[key] = partner; if (o.timing === 'first' || o.timing === 'after') plan[tk] = o.timing; }
       else if ((o.fake === 'none' || (o.fake && o.fake !== role)) && plan[key] === partner) plan[key] = '';
     }
-    // 「偽らない」と決めたら、対抗確認のくじでも名乗らせない（相談と昼の動きを食い違わせない）
+    // 「偽らない」と決めたら、対抗確認のくじでも名乗らせない（相談と昼の動きを食い違わせない）。
+    // 「臨機応変」なら、状況を見て出るか控えるかを決める
     plan.noFake = (plan.noFake || []).filter(x => x !== partner);
+    plan.flex = (plan.flex || []).filter(x => x !== partner);
     if (o.fake === 'none') plan.noFake.push(partner);
+    if (o.fake === 'flex') { plan.flex.push(partner); for (const k of ['seerFaker', 'mediumFaker']) if (plan[k] === partner) plan[k] = ''; }
     s.secret.planNotes = (s.secret.planNotes || []).concat(o.fake ? [{ day: s.day, who: partner, fake: o.fake, timing: o.timing || '' }] : []);
   }
   // 顔合わせを終える
