@@ -1394,7 +1394,7 @@ await test('サイコロ：1日目だけ、グレーから3人以上、候補は
   assert.equal(mine.dice, 3);
   const line = S.ballotLines(res).map(x => x.text).join('');
   assert.ok(line.includes('（サイコロ・3人から）'));
-  assert.ok(P.publicFacts(s).includes('（サイコロ・3人から）'));
+  assert.ok(P.publicFacts(s).includes('（サイコロ・3人から。当たった先は運）'));
   // 案内は1日目の投票だけ
   const s2 = E.newGame(5); s2.day = 1;
   assert.ok(P.voteMessages(s2, s2.ids[0])[0].content.includes('"dice"'));

@@ -93,7 +93,7 @@ export function publicFacts(s) {
     [1, 2].forEach(round => {
       const vs = s.votes.filter(v => v.day === d && v.round === round);
       if (!vs.length) return;
-      lines.push(`${d}日目の${round === 2 ? '決選投票' : '投票'}：` + vs.map(v => `${NAME[v.voter]}→${v.target ? NAME[v.target] + (v.dice ? `（サイコロ・${v.dice}人から）` : '') : '棄権'}`).join('、'));
+      lines.push(`${d}日目の${round === 2 ? '決選投票' : '投票'}：` + vs.map(v => `${NAME[v.voter]}→${v.target ? NAME[v.target] + (v.dice ? `（サイコロ・${v.dice}人から。当たった先は運）` : '') : '棄権'}`).join('、'));
     });
   });
   return lines.join('\n');
