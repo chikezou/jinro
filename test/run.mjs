@@ -1054,6 +1054,8 @@ await test('提案への反応：プレイヤーが提案すると、次の巡�
   ['占い師以外は、全員が投票先を先に言ってから議論しませんか？', '今日は黙っている人から順番に話すのはどうかな。', '作戦なんだけど、名乗っていない人の中から選ぼう。'].forEach(t => assert.equal(proposalKind(t), 'proposal', t));
   assert.equal(proposalKind('みんなはレンさんのことどう思う？'), 'question');
   assert.equal(proposalKind('レンさんが怪しいと思います。'), '');
+  assert.equal(proposalKind('ユウトさん、私はグレーを対象とした投票を提案してたんですよ。つまり今日の投票対象ではない前提で占わせたい。'), '');
+  assert.equal(proposalKind('さっきの提案は取り下げます。'), '');
   const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(1) });
   const g = new Game(ai, { storage: null, rng: E.makeRng(1) });
   g.start(1, { mode: 'player', name: 'ケン' });
