@@ -106,6 +106,7 @@ label { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .msg .nm { font: 600 13px var(--sans); color: var(--acc); margin-bottom: 2px; }
 .msg .nm .ges { font-weight: 400; color: var(--mut); margin-left: 8px; display: inline; }
 .msg .tx { font-family: var(--serif); white-space: pre-wrap; }
+.msg .polish { margin-top: .35em; font-size: .8em; opacity: .7; white-space: pre-wrap; }
 .msg.gm .bub { background: #241d26; border-color: #4a3a52; }
 .msg.gm .nm { color: #b9a6d6; }
 .msg.me { flex-direction: row-reverse; }

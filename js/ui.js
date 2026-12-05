@@ -124,7 +124,8 @@ function renderStory() {
       const b = el('div', 'bub');
       const nm = el('div', 'nm', NAME[who] || who);
       if (e.gesture) nm.appendChild(el('span', 'ges', e.gesture));
-      b.append(nm, el('div', 'tx', e.text));
+      b.append(nm, el('div', 'tx', e.raw || e.text));
+      if (e.raw) b.appendChild(el('div', 'polish', `皆にはこう伝わった：${e.text}`));
       m.appendChild(b);
       frag.appendChild(m);
     } else if (e.type === 'claim') {
@@ -716,7 +717,7 @@ const form = $('settings-form');
 function openSettings() {
   const f = form.elements;
   form.querySelectorAll('input[name=provider]').forEach(r => { r.checked = r.value === settings.provider; });
-  ['model', 'fallbackModels', 'lightModel', 'reasoning', 'reasoningLight', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'keyLimit', 'speakersPerRound', 'director', 'firstTime', 'nudgeAfter', 'claudeModel', 'claudeLight', 'claudeEffort', 'claudeEffortLight'].forEach(k => { if (f[k]) f[k].value = settings[k] ?? DEFAULT_SETTINGS[k] ?? ''; });
+  ['model', 'fallbackModels', 'lightModel', 'reasoning', 'reasoningLight', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'keyLimit', 'speakersPerRound', 'director', 'polish', 'firstTime', 'nudgeAfter', 'claudeModel', 'claudeLight', 'claudeEffort', 'claudeEffortLight'].forEach(k => { if (f[k]) f[k].value = settings[k] ?? DEFAULT_SETTINGS[k] ?? ''; });
   f.showSecrets.checked = !!settings.showSecrets;
   syncSettingsUI();
   $('settings').showModal();
@@ -736,7 +737,7 @@ function syncSettingsUI() {
 form.addEventListener('change', () => {
   const f = form.elements;
   settings.provider = form.querySelector('input[name=provider]:checked')?.value || settings.provider;
-  ['model', 'fallbackModels', 'lightModel', 'reasoning', 'reasoningLight', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'keyLimit', 'director', 'firstTime', 'nudgeAfter', 'claudeModel', 'claudeLight', 'claudeEffort', 'claudeEffortLight'].forEach(k => { if (f[k]) settings[k] = f[k].value; });
+  ['model', 'fallbackModels', 'lightModel', 'reasoning', 'reasoningLight', 'customUrl', 'customKey', 'ollamaUrl', 'ollamaModel', 'keyStore', 'keyLimit', 'director', 'polish', 'firstTime', 'nudgeAfter', 'claudeModel', 'claudeLight', 'claudeEffort', 'claudeEffortLight'].forEach(k => { if (f[k]) settings[k] = f[k].value; });
   settings.speakersPerRound = Math.max(2, Math.min(6, +f.speakersPerRound.value || 4));
   settings.showSecrets = f.showSecrets.checked;
   saveSettings();

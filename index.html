@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja" data-version="8c1f8d3">
+<html lang="ja" data-version="43a5c25">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -8,19 +8,19 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/ai.js": "./js/ai.js?v=ec4f3bdb",
+    "./js/ai.js": "./js/ai.js?v=db80a225",
     "./js/data.js": "./js/data.js?v=c0e8da1e",
     "./js/dummy.js": "./js/dummy.js?v=319e3194",
     "./js/engine.js": "./js/engine.js?v=49040970",
-    "./js/game.js": "./js/game.js?v=af2ad312",
+    "./js/game.js": "./js/game.js?v=f0b5834c",
     "./js/portraits.js": "./js/portraits.js?v=75812a3c",
-    "./js/prompts.js": "./js/prompts.js?v=fd02c1ae",
+    "./js/prompts.js": "./js/prompts.js?v=02ebb351",
     "./js/script.js": "./js/script.js?v=cb10ea1c",
-    "./js/ui.js": "./js/ui.js?v=3b538b57"
+    "./js/ui.js": "./js/ui.js?v=773ae82f"
   }
 }
 </script>
-<link rel="stylesheet" href="css/style.css?v=6ec2ae51">
+<link rel="stylesheet" href="css/style.css?v=de5b87c7">
 </head>
 <body>
 <div id="app">
@@ -218,6 +218,12 @@
           <option value="ai">AIが決める（1巡ごとに1回多く呼ぶ）</option>
         </select>
       </label>
+      <label>自分の発言を整えてから伝える
+        <select name="polish">
+          <option value="on">整える（言いたいことはそのまま、文だけ整えてAIに渡す）</option>
+          <option value="off">そのまま伝える</option>
+        </select>
+      </label>
       <label>初めて遊ぶ？
         <select name="firstTime">
           <option value="yes">はい（参加者として遊ぶときは村人になります）</option>
@@ -252,6 +258,6 @@
   </form>
 </dialog>
 
-<script type="module" src="./js/ui.js?v=3b538b57"></script>
+<script type="module" src="./js/ui.js?v=773ae82f"></script>
 </body>
 </html>

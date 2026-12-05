@@ -239,8 +239,24 @@ export class Game {
   async run(fn) {
     if (this.busy) return;
     this.busy = true; this.error = null; this.onUpdate();
-    try { await fn(); } catch (e) { this.error = e.message || String(e); console.error(e); }
+    try { if (this.polishing) await this.polishing; await fn(); } catch (e) { this.error = e.message || String(e); console.error(e); }
     this.busy = false; this.save(); this.onUpdate();
+  }
+
+  // プレイヤーの発言を、AIたちに渡す前に整える（設定でオフにできる）。
+  // 清書は e.text に入れ、元の文は e.raw に残す（画面には元の文を出す）
+  polishSpeech(entry) {
+    if (!entry || !entry.text || entry.text === '……' || this.ai.settings.polish === 'off' || this.ai.settings.provider === 'dummy') return;
+    const s = this.s, orig = entry.text;
+    const job = (async () => {
+      try {
+        const obj = await this.ai.json('polish', P.polishMessages(s, orig), { text: orig });
+        const t = String((obj && obj.text) || '').trim().replace(/^「|」$/g, '');
+        if (t && t !== orig && t.length <= orig.length * 2 + 60) { entry.raw = orig; entry.text = t.slice(0, 400); }
+      } catch (e) { console.error(e); }
+    })();
+    const p = job.finally(() => { if (this.polishing === p) this.polishing = null; this.save(); this.onUpdate(); });
+    this.polishing = p;
   }
 
   // ---------- 段階 ----------
@@ -1093,6 +1109,7 @@ export class Game {
     s.named = false;
     const before = s.claims.length - (entries.some(e => e.type === 'claim') ? 1 : 0);
     this.push(entries, tag);
+    this.polishSpeech(s.log.slice().reverse().find(e => e.type === 'speech' && e.who === HUMAN));
     this.syncConfirmed(tag, false);
     if (s.await && s.await.kind === 'counter') {
       // 対抗確認の返事：名乗っても名乗らなくても、AI の対抗へ進む
@@ -1181,7 +1198,7 @@ export class Game {
     if (!s || !s.await || s.await.kind !== 'last_words') return;
     const tag = `${s.day}日目・投票`;
     const t = String(text || '').trim().slice(0, 300);
-    if (t) this.push([{ type: 'speech', who: HUMAN, text: t }], tag);
+    if (t) { this.push([{ type: 'speech', who: HUMAN, text: t }], tag); this.polishSpeech(s.log[s.log.length - 1]); }
     s.await = null;
     this.push(S.exitLine(HUMAN).map(e => ({ ...e, exit: HUMAN })), tag);
     if (s.winner !== 'none') this.header('事件終了');

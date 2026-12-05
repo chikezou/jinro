@@ -1737,4 +1737,23 @@ await test('進め方の論点：巡ごとに1人へ、状況に合った進め�
   assert.ok(WOLF_THEORY.includes('進め方の提案を味方につける'));
 });
 
+await test('プレイヤーの発言の清書：AIには整えた文、画面には元の文。オフならそのまま', async () => {
+  for (const polish of ['on', 'off']) {
+    const base = makeDummy(2);
+    const ai = new AI({ provider: 'dummy' }, { dummy: async meta => meta.kind === 'polish' ? { text: '藤堂さんを占いましたが、人狼ではありませんでした。' } : base(meta) });
+    const g = new Game(ai, { storage: null, rng: E.makeRng(2) });
+    g.start(2, { mode: 'player', name: 'テスト' });
+    await g.night0(); await g.morning();
+    g.ai.settings.provider = 'openrouter'; g.ai.settings.polish = polish; g.ai.raw = async (kind, m, meta) => JSON.stringify(await g.ai.dummy({ kind, ...meta }));
+    g.s.phase = 'day'; g.s.await = null;
+    assert.ok(g.say('藤堂占ったけど白'));
+    if (g.polishing) await g.polishing;
+    const e = g.s.log.filter(x => x.type === 'speech' && x.who === HUMAN).pop();
+    if (polish === 'on') { assert.equal(e.raw, '藤堂占ったけど白'); assert.ok(e.text.startsWith('藤堂さんを占いましたが')); }
+    else { assert.equal(e.raw, undefined); assert.equal(e.text, '藤堂占ったけど白'); }
+  }
+  const { polishMessages } = await import('../js/prompts.js');
+  assert.ok(true, typeof polishMessages);
+});
+
 console.log(`\n${passed} passed`);

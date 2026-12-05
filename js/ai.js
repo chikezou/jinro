@@ -22,6 +22,7 @@ export const DEFAULT_SETTINGS = {
   claudeEffortLight: 'low',
   speakersPerRound: 4,
   nudgeAfter: '2', // GM が投票を促すまでの、1人あたりの平均発言回数
+  polish: 'on', // プレイヤーの発言を、AIに渡す前に言いたいことはそのまま文だけ整える 'on' | 'off'
   director: 'code', // 'code'（呼び出しを節約）| 'ai'
   temperature: 0.8,
   showSecrets: false,
@@ -321,7 +322,7 @@ export async function freeQuota() {
 }
 
 // 軽い用事（lightModel を使う）
-export const LIGHT_KINDS = ['vote', 'night_seer', 'night_guard', 'night_wolves', 'director', 'gm'];
+export const LIGHT_KINDS = ['vote', 'night_seer', 'night_guard', 'night_wolves', 'director', 'gm', 'polish'];
 
 // プロンプトキャッシュの目印を処理する。Claude なら目印の前を cache_control 付きの別ブロックにする
 export function prepareMessages(messages, model) {
