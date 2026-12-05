@@ -1756,4 +1756,23 @@ await test('プレイヤーの発言の清書：AIには整えた文、画面に
   assert.ok(true, typeof polishMessages);
 });
 
+await test('プロローグの公開の事実：自己紹介の仕事や間柄がAIに渡り、知っていることを疑わない決まりがある', async () => {
+  const P = await import('../js/prompts.js');
+  const { RULE_POINTS } = await import('../js/data.js');
+  for (const mode of ['player', 'detective']) {
+    const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(4) });
+    const g = new Game(ai, { storage: null, rng: E.makeRng(4) });
+    g.start(4, mode === 'player' ? { mode, name: 'ケン', intro: 'ケンです。漁師です。' } : { mode });
+    const f = P.prologueFacts(g.s);
+    assert.ok(f.includes('アヤ＝看護師') && f.includes('藤堂さんとユイさんは父と娘'), f);
+    if (mode === 'player') assert.ok(f.includes('漁師'));
+    const lv = g.s.leaver || 'hayakawa';
+    assert.ok(f.includes('館の外へ出ていった'));
+    const id = E.alive(g.s).find(x => x !== HUMAN);
+    const msgs = P.speechMessages(g.s, id, { topic: 'テスト' });
+    assert.ok(msgs.map(m => m.content).join('').includes('プロローグで全員が見聞きしたこと'));
+  }
+  assert.ok(RULE_POINTS.includes('「なぜ知っている？」と疑わない'));
+});
+
 console.log(`\n${passed} passed`);

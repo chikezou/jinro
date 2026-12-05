@@ -393,7 +393,20 @@ export function viewpoint(s, id) {
   return [...new Set(out)];
 }
 
+// プロローグで全員が見聞きしたこと（公開の事実）。AIたちはプロローグの会話そのものを見ないので、要点を渡す
+export function prologueFacts(s) {
+  const lv = s.leaver || 'hayakawa';
+  const intros = PLAYERS.filter(p => s.ids.includes(p.id) || p.id === lv).map(p => `${p.name}＝${p.job}`);
+  if (s.human) intros.push(`${NAME[HUMAN]}＝自己紹介「${String(s.human.intro || NAME[HUMAN] + 'です。よろしくお願いします。').slice(0, 80)}」`);
+  if (lv === 'hayakawa') intros.push('ハヤカワ＝カメラマン');
+  return `プロローグで全員が見聞きしたこと（公開の事実。誰が知っていても、話に出してもおかしくない）：
+- 自己紹介：${intros.join('、')}。
+- 藤堂さんとユイさんは父と娘。アヤさんと橘さんは学生時代からの親友で、ここで思いがけず再会した。
+- ${NAME[lv]}はGMの忠告を振り切って館の外へ出ていった。物音のあと、藤堂さんたちが見に行くと門の近くで倒れていて、看護師のアヤさんが脈と呼吸がないことを確かめた（外傷はなかった）。`;
+}
+
 const common = s => `舞台は現代の山奥の洋館。正体不明のGM（老紳士）に集められた10人が、命を懸けた人狼ゲームを強いられている。
+${prologueFacts(s)}
 ルール：
 ${RULES}
 
