@@ -583,7 +583,7 @@ export function wolfIntel(s) {
   const read = wolfReadout(s);
   read.forEach(x => out.push(x));
   const mads = madmenKnown(s);
-  mads.filter(x => s.status[x] && s.status[x].state === 'alive').forEach(x => out.push(`${NAME[x]}は狂人（人狼の味方）。襲うと味方が減るだけなので、襲わない。昼も、${NAME[x]}の偽の結果を活かす方が得。`));
+  mads.filter(x => s.status[x] && s.status[x].state === 'alive').forEach(x => out.push(`${NAME[x]}は狂人（人狼の味方）。ふつうは襲わずに残し、昼の票や偽の結果を味方に使う。ただし、あえて襲う手もある：襲われた${NAME[x]}は人間側から本物に見えるので、${NAME[x]}が「人間」と言った仲間は信用され、${NAME[x]}が占おうとしていた相手や「人狼」と言った相手は疑われる（結果を恐れた人狼の襲撃に見せかけられる）。味方の1票を失う損と比べて決める。`));
   const seers = [...new Set(s.claims.filter(c => c.role === 'seer').map(c => c.who))].filter(x => s.status[x] && s.status[x].state === 'alive');
   if (seers.length === 1 && !mads.includes(seers[0])) out.push(`占い師を名乗っているのは${NAME[seers[0]]}だけ。本物の可能性が高く、人間側にとって大事なので、狩人が守っている可能性も高い。`);
   if (seers.length >= 2) out.push(`占い師を${seers.map(x => NAME[x]).join('と')}の${seers.length}人が名乗っている。片方を襲うと、襲われた方が本物、残った方が偽者だと人間側に分かってしまう（偽者が仲間や狂人なら不利）。`);

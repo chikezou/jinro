@@ -1888,7 +1888,7 @@ await test('人狼の夜の相談：仲間を人間と言った名乗り手は�
   E.recordClaim(s, mad, { role: 'seer', results: [{ target: wolves[0], wolf: false }] });
   assert.deepEqual(P.madmenKnown(s), [mad]);
   const sys = P.wolfMessages(s, wolves, false)[0].content;
-  assert.ok(sys.includes(`${NAME[mad]}は狂人（人狼の味方）。襲うと味方が減るだけなので、襲わない`), sys.slice(-800));
+  assert.ok(sys.includes(`${NAME[mad]}は狂人（人狼の味方）。ふつうは襲わずに残し`), sys.slice(-800));
   assert.ok(!sys.includes(`占い師を名乗っているのは${NAME[mad]}だけ。本物の可能性が高く`));
 });
 
