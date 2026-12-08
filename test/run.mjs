@@ -1875,4 +1875,21 @@ await test('臨機応変を任された仲間：3人目は控えやすく、相�
   assert.fail('人狼のプレイヤーと人狼のAIがいる配役が見つからない');
 });
 
+await test('人狼の夜の相談：仲間を人間と言った名乗り手は狂人と分かり、襲わない方針が渡る', async () => {
+  const P = await import('../js/prompts.js');
+  const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(9) });
+  const g = new Game(ai, { storage: null, rng: E.makeRng(9) });
+  g.start(9);
+  await g.night0(); await g.morning();
+  const s = g.s;
+  const wolves = E.idsOf(s).filter(x => s.roles[x] === 'wolf');
+  const mad = E.idsOf(s).find(x => s.roles[x] === 'madman');
+  s.claims = [];
+  E.recordClaim(s, mad, { role: 'seer', results: [{ target: wolves[0], wolf: false }] });
+  assert.deepEqual(P.madmenKnown(s), [mad]);
+  const sys = P.wolfMessages(s, wolves, false)[0].content;
+  assert.ok(sys.includes(`${NAME[mad]}は狂人（人狼の味方）。襲うと味方が減るだけなので、襲わない`), sys.slice(-800));
+  assert.ok(!sys.includes(`占い師を名乗っているのは${NAME[mad]}だけ。本物の可能性が高く`));
+});
+
 console.log(`\n${passed} passed`);

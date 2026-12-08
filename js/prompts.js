@@ -20,6 +20,13 @@ export const claimResult = (role, r) => (role === 'guard' ? `${NAME[r.target]}�
 // ---------- 公開情報 ----------
 
 // 人狼だけが分かること：名乗った人のうち人狼でない人と、その結果を、人狼の知っている事実と照らし合わせる
+// 人狼から見て狂人と分かる人（名乗った結果が、人狼だけが知る事実と食い違う人）
+export function madmenKnown(s) {
+  const wolf = id => s.roles[id] === 'wolf';
+  return [...new Set(s.claims.filter(c => ['seer', 'medium'].includes(c.role) && !wolf(c.who)).map(c => c.who))]
+    .filter(id => s.claims.filter(c => c.who === id && ['seer', 'medium'].includes(c.role)).flatMap(c => c.results || []).some(r => s.roles[r.target] && r.wolf !== wolf(r.target)));
+}
+
 export function wolfReadout(s) {
   const out = [];
   const wolf = id => s.roles[id] === 'wolf';
@@ -342,7 +349,9 @@ export function roleSheet(s, id) {
   if (r === 'wolf') {
     L.push(`あなたは人狼。仲間の人狼は${(k.partners || []).map(x => NAME[x] + (s.status[x].state === 'alive' ? '' : '（もういない）')).join('、')}。狂人が誰かは知らない。`);
     L.push('人間のふりをして生き残り、人間側を減らすのが目的。嘘をついてよい。占い師や霊媒師を偽って名乗るかは、下の【あなたの作戦】に従う（偽るなら結果も作り、前に言ったことと矛盾させない）。仲間をかばいすぎて怪しまれないように。自分が人狼だとは絶対に言わない。');
-    wolfReadout(s).forEach(x => L.push(x));
+    const rd = wolfReadout(s);
+    rd.forEach(x => L.push(x));
+    madmenKnown(s).filter(x => !rd.some(l => l.includes(NAME[x]) && l.includes('狂人'))).forEach(x => L.push(`人狼のあなたから見ると、${NAME[x]}の名乗りの結果は事実と食い違うので偽者、つまり狂人（人狼の味方。ただし向こうはあなたが誰かを知らない）。`));
     const n = s.secret.nights.filter(x => x.attack).map(x => `${x.day}日目の夜に${NAME[x.attack]}を襲った`);
     if (n.length) L.push('これまでの襲撃：' + n.join('、'));
     L.push(WOLF_THEORY);
@@ -570,8 +579,13 @@ export function wolfIntel(s) {
       ? `${n.day}日目の夜：${NAME[n.attack]}を襲って成功した。`
       : `${n.day}日目の夜：${NAME[n.attack]}を襲ったが、狩人に守られて失敗した。→その夜、狩人は${NAME[n.attack]}を守っていた（狩人は同じ人を続けて守ることもできる）。`);
   });
+  // 狂人の見分け：名乗り手の結果が、人狼だけが知る事実と食い違えば偽者＝狂人
+  const read = wolfReadout(s);
+  read.forEach(x => out.push(x));
+  const mads = madmenKnown(s);
+  mads.filter(x => s.status[x] && s.status[x].state === 'alive').forEach(x => out.push(`${NAME[x]}は狂人（人狼の味方）。襲うと味方が減るだけなので、襲わない。昼も、${NAME[x]}の偽の結果を活かす方が得。`));
   const seers = [...new Set(s.claims.filter(c => c.role === 'seer').map(c => c.who))].filter(x => s.status[x] && s.status[x].state === 'alive');
-  if (seers.length === 1) out.push(`占い師を名乗っているのは${NAME[seers[0]]}だけ。本物の可能性が高く、人間側にとって大事なので、狩人が守っている可能性も高い。`);
+  if (seers.length === 1 && !mads.includes(seers[0])) out.push(`占い師を名乗っているのは${NAME[seers[0]]}だけ。本物の可能性が高く、人間側にとって大事なので、狩人が守っている可能性も高い。`);
   if (seers.length >= 2) out.push(`占い師を${seers.map(x => NAME[x]).join('と')}の${seers.length}人が名乗っている。片方を襲うと、襲われた方が本物、残った方が偽者だと人間側に分かってしまう（偽者が仲間や狂人なら不利）。`);
   const mediums = [...new Set(s.claims.filter(c => c.role === 'medium').map(c => c.who))].filter(x => s.status[x] && s.status[x].state === 'alive');
   if (mediums.length === 1) out.push(`霊媒師を名乗っている${NAME[mediums[0]]}も、狩人に守られている可能性がある。`);
