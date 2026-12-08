@@ -411,3 +411,88 @@ export function detectiveResult(s) {
     : c === 0 && w === 0 ? '未解決' : w === 1 ? '誤認' : '完全誤認';
   return { list, total, result };
 }
+
+// ---------- 公開情報から論理的に言えること ----------
+// ありうる配役を全部並べ、公開の事実と矛盾しないものだけを残す。残った全部で同じになることが「確定」。
+// 前提：人間側（村人・占い師・霊媒師・狩人）は役職を偽らない。偽って名乗るのは人狼と狂人だけ。
+// 本物の占い師・霊媒師の結果は正しい（占いも霊媒も、狂人は「人狼ではない」と出る）。夜に襲われた人は人狼ではない。
+// ゲームが続いている＝人狼はまだ生きていて、生きている人狼は残りの人数より少ない。
+const solveMemo = new Map();
+export function solveRoles(s) {
+  // 同じ状態なら計算し直さない（発言のたびに公開情報を作るので）
+  const key = JSON.stringify([idsOf(s), s.phase, s.winner || '', s.claims.map(c => [c.who, c.role, c.results, c.checked, c.round, c.day]), idsOf(s).map(x => [s.status[x].state, s.status[x].day])]);
+  if (solveMemo.has(key)) return solveMemo.get(key);
+  const res = solveRolesRaw(s);
+  if (solveMemo.size > 50) solveMemo.clear();
+  solveMemo.set(key, res);
+  return res;
+}
+function solveRolesRaw(s) {
+  const ids = idsOf(s);
+  const n = ids.length;
+  const ix = Object.fromEntries(ids.map((x, i) => [x, i]));
+  const R = { villager: 0, wolf: 1, madman: 2, seer: 3, medium: 4, guard: 5 };
+  const NAMES = ['villager', 'wolf', 'madman', 'seer', 'medium', 'guard'];
+  const claimed = {};
+  for (const c of s.claims) {
+    if (!['seer', 'medium', 'guard'].includes(c.role) || !(c.who in ix)) continue;
+    const k = c.who + ':' + c.role;
+    const e = claimed[k] || (claimed[k] = { who: c.who, role: c.role, results: new Map() });
+    for (const r of (c.results || [])) if (r && (r.target in ix) && typeof r.wolf === 'boolean') e.results.set(r.target, r.wolf);
+  }
+  const claims = Object.values(claimed);
+  const cl = claims.map(c => ({ w: ix[c.who], r: R[c.role], res: c.role === 'guard' ? [] : [...c.results].map(([t, w]) => [ix[t], w]) }));
+  const killed = ids.filter(x => s.status[x].state === 'killed').map(x => ix[x]);
+  const alive = ids.filter(x => s.status[x].state === 'alive').map(x => ix[x]);
+  const ended = s.phase === 'ended' || !!s.winner;
+  // GMが確定の印を付けた名乗りは本物とみなす（このゲームの約束。対抗確認を経て、ほかに名乗る人が出なかった）
+  const conf = Object.entries(confirmedClaims(s)).filter(([, id]) => id in ix).map(([r, id]) => [R[r], ix[id]]);
+  const poss = Array.from({ length: n }, () => new Uint8Array(6));
+  const role = new Uint8Array(n);
+  let count = 0;
+  for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
+    if (killed.includes(a) || killed.includes(b)) continue;
+    if (!ended) {
+      const aw = (alive.includes(a) ? 1 : 0) + (alive.includes(b) ? 1 : 0);
+      if (aw === 0 || aw >= alive.length - aw) continue;
+    }
+    for (let m = 0; m < n; m++) {
+      if (m === a || m === b) continue;
+      role.fill(0); role[a] = 1; role[b] = 1; role[m] = 2;
+      // 人狼・狂人でない名乗り手は本物：その役職に固定される
+      let bad = false;
+      const fixed = [-1, -1, -1, -1, -1, -1];
+      for (const c of cl) {
+        if (role[c.w] === 1 || role[c.w] === 2) continue;
+        if (fixed[c.r] !== -1 && fixed[c.r] !== c.w) { bad = true; break; }
+        fixed[c.r] = c.w;
+      }
+      if (bad) continue;
+      // 同じ人が別々の役職の本物に固定されていないか
+      if (fixed[3] !== -1 && (fixed[3] === fixed[4] || fixed[3] === fixed[5])) continue;
+      if (fixed[4] !== -1 && fixed[4] === fixed[5]) continue;
+      for (let se = 0; se < n; se++) {
+        if (role[se] !== 0 || (fixed[3] !== -1 && fixed[3] !== se)) continue;
+        for (let me = 0; me < n; me++) {
+          if (role[me] !== 0 || me === se || (fixed[4] !== -1 && fixed[4] !== me)) continue;
+          for (let g = 0; g < n; g++) {
+            if (role[g] !== 0 || g === se || g === me || (fixed[5] !== -1 && fixed[5] !== g)) continue;
+            role[se] = 3; role[me] = 4; role[g] = 5;
+            let ok = true;
+            for (const [r, id] of conf) if (role[id] !== r) { ok = false; break; }
+            if (ok) for (const c of cl) {
+              const r = role[c.w];
+              if (r !== c.r && r !== 1 && r !== 2) { ok = false; break; }
+              if (r === c.r) for (const [t, w] of c.res) if ((role[t] === 1) !== w) { ok = false; break; }
+              if (!ok) break;
+            }
+            if (ok) { count++; for (let i = 0; i < n; i++) poss[i][role[i]] = 1; }
+            role[se] = 0; role[me] = 0; role[g] = 0;
+          }
+        }
+      }
+    }
+  }
+  const possible = Object.fromEntries(ids.map((x, i) => [x, new Set(NAMES.filter((_, k) => poss[i][k]))]));
+  return { count, possible, claims: claims.map(c => ({ who: c.who, role: c.role })) };
+}

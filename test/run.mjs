@@ -1892,4 +1892,34 @@ await test('人狼の夜の相談：仲間を人間と言った名乗り手は�
   assert.ok(!sys.includes(`占い師を名乗っているのは${NAME[mad]}だけ。本物の可能性が高く`));
 });
 
+await test('論理的に確定していること：全部の配役を調べ、全露出なら名乗っていない人は人間側で確定。占い師2人が人間なら残りは人狼', async () => {
+  const P = await import('../js/prompts.js');
+  const ai = new AI({ provider: 'dummy' }, { dummy: makeDummy(3) });
+  const g = new Game(ai, { storage: null, rng: E.makeRng(3) });
+  g.start(3);
+  await g.night0(); await g.morning();
+  const s = g.s;
+  const ids = E.idsOf(s);
+  s.claims = [];
+  assert.equal(P.logicFacts(s).length, 0, '何もなければ何も言えない');
+  // 占い師3人・霊媒師2人（全露出）
+  const [a, b, c, d, e] = ids;
+  [a, b, c].forEach(x => E.recordClaim(s, x, { role: 'seer', results: [] }));
+  [d, e].forEach(x => E.recordClaim(s, x, { role: 'medium', results: [] }));
+  const grey = ids.filter(x => ![a, b, c, d, e].includes(x));
+  const f = P.logicFacts(s).join('\n');
+  assert.ok(f.includes(`${grey.map(x => NAME[x]).join('・')}は人間側で確定`), f);
+  // 占い師3人のうち2人が追放され、確定霊媒師が2人とも人狼ではないと言った
+  s.claims = [];
+  [a, b, c].forEach(x => E.recordClaim(s, x, { role: 'seer', results: [] }));
+  E.recordClaim(s, d, { role: 'medium', results: [] });
+  s.claims.forEach(x => { x.checked = true; });
+  s.status[a] = { state: 'exiled', day: 1 }; s.status[b] = { state: 'exiled', day: 2 };
+  E.recordClaim(s, d, { role: 'medium', results: [{ target: a, wolf: false }, { target: b, wolf: false }] });
+  s.claims.forEach(x => { x.checked = true; });
+  const f2 = P.logicFacts(s).join('\n');
+  assert.ok(f2.includes(`${NAME[c]}は人狼で確定`), f2);
+  assert.ok(P.publicFacts(s).includes('論理的に確定していること'));
+});
+
 console.log(`\n${passed} passed`);

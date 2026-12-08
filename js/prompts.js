@@ -6,7 +6,7 @@
 //  - 舞台裏（事件後）：すべて。舞台裏（プレイヤー退場後）：配役と済んだ夜だけ
 
 import { PLAYERS, EXTRAS, NAME, ROLES, RULES, RULE_POINTS, TERMS, THEORY, WOLF_THEORY, byId, publicProfile, addressOf } from './data.js';
-import { idsOf, alive, mergedClaims, diceDay, grayOf, marginCases, confirmedClaims } from './engine.js';
+import { idsOf, alive, mergedClaims, diceDay, grayOf, marginCases, confirmedClaims, solveRoles } from './engine.js';
 import { marginText } from './script.js';
 import { HUMAN } from './data.js';
 
@@ -91,6 +91,8 @@ export function publicFacts(s) {
   if (sum.length) lines.push('名乗り出の整理：\n' + sum.join('\n'));
   const derived = derivedFacts(s);
   if (derived.length) lines.push('ルールから言えること（推理の材料。名乗り出が本当かどうかは別に考える）：\n' + derived.join('\n'));
+  const logic = logicFacts(s);
+  if (logic.length) lines.push('公開の事実から論理的に確定していること（ありうる配役を全部調べて、どの組み合わせでも同じになること。GMが確定の印を付けた名乗りは本物とみなしたうえでの結論。推測ではなく事実として推理の土台にする。人間側は「本当に確定か」を議論しない）：\n' + logic.join('\n'));
   const rules = (s.rules || []);
   if (rules.length) lines.push('皆で決めたこと（その日の決まり）：\n' + rules.map(r => `- ${r.day}日目：「${r.text}」${r.lead ? `（まとめ役：${NAME[r.lead]}）` : ''}（${NAME[r.by]}の提案。賛成：${r.yes.map(x => NAME[x]).join('・')}${r.no.length ? '／反対：' + r.no.map(x => NAME[x]).join('・') : ''}）`).join('\n'));
   if (s.lead && s.status[s.lead.id] && s.status[s.lead.id].state === 'alive') lines.push(`まとめ役：${NAME[s.lead.id]}（${s.lead.day}日目に皆で決めた。議論を整理し、投票先の候補を示す役。まとめ役も人狼かもしれないので、言うことをうのみにはしない）`);
@@ -124,6 +126,34 @@ export function countDeduction(s) {
     const why = H.map(x => NAME[x] + (s.status[x].state === 'killed' ? '（襲われた）' : '（霊媒で人狼ではない）')).join('・');
     if (rest.length) out.push(`- 内訳の数え方：${roleName(role)}を名乗ったのは${cl.map(x => NAME[x]).join('・')}の${cl.length}人。本物は1人だけで、残りは人狼か狂人の偽者。人狼ではないと分かっている${why}の${H.length}人のうち、本物は多くても1人なので、少なくとも1人は狂人（人間側は役職を偽らない）。狂人は1人しかいないので、まだ分かっていない${rest.map(x => NAME[x]).join('・')}は偽者でしかも狂人ではありえない＝人狼で確定（村人が偽って名乗った、という筋はこのゲームでは成り立たない）`);
     else out.push(`- 内訳の数え方：${roleName(role)}を名乗った${why}のうち、本物は1人、狂人が1人。狂人はもう数に入っているので、ほかの役職を偽って名乗る人がいれば、それは人狼`);
+  }
+  return out;
+}
+
+// ありうる配役を全部調べて、どの組み合わせでも同じになること（solveRoles）を、生きている人と名乗りについて言葉にする
+export function logicFacts(s) {
+  const { count, possible, claims } = solveRoles(s);
+  if (!count) return [];
+  const out = [];
+  const al = alive(s);
+  const has = (x, r) => possible[x].has(r);
+  const wolves = al.filter(x => [...possible[x]].every(r => r === 'wolf'));
+  if (wolves.length) out.push(`- ${wolves.map(x => NAME[x]).join('・')}は人狼で確定`);
+  const confIds = Object.values(confirmedClaims(s));
+  const human = al.filter(x => !has(x, 'wolf') && !has(x, 'madman') && !confIds.includes(x));
+  const notWolf = al.filter(x => !has(x, 'wolf') && has(x, 'madman'));
+  if (human.length) out.push(`- ${human.map(x => NAME[x]).join('・')}は人間側で確定（人狼でも狂人でもない）`);
+  if (notWolf.length) out.push(`- ${notWolf.map(x => NAME[x]).join('・')}は人狼ではないと確定（狂人の可能性は残る）`);
+  const wolfCands = al.filter(x => has(x, 'wolf'));
+  if (!wolves.length && wolfCands.length && wolfCands.length < al.length && wolfCands.length <= 4) out.push(`- 生きている人狼は、${wolfCands.map(x => NAME[x]).join('・')}の中にいる`);
+  const seen = new Set();
+  for (const c of claims) {
+    const k = c.who + c.role;
+    if (seen.has(k)) continue; seen.add(k);
+    const gone = s.status[c.who].state !== 'alive' ? '（もういない）' : '';
+    if (confirmedClaims(s)[c.role] === c.who || wolves.includes(c.who)) continue; // 確定の印・人狼で確定はすでに伝えてある
+    if ([...possible[c.who]].every(r => r === c.role)) out.push(`- ${roleName(c.role)}を名乗った${NAME[c.who]}${gone}は本物で確定`);
+    else if (!has(c.who, c.role)) out.push(`- ${roleName(c.role)}を名乗った${NAME[c.who]}${gone}は偽者で確定（人狼か狂人）`);
   }
   return out;
 }
